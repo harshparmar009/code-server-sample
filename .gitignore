@@ -1,0 +1,45 @@
+# Node dependencies
+node_modules/
+permission-admin/node_modules/
+workspace/**/node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build folders
+dist/
+build/
+coverage/
+workspace/**/dist/
+workspace/**/build/
+workspace/**/coverage/
+
+# Editor files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+
+# Code-server local data
+.code-server/
+.local/
+.config/
+
+# Optional Docker override
+docker-compose.override.yml

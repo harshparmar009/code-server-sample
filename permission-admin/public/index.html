@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  />
+  <title>Code Server Permission Admin</title>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+    }
+
+    .container {
+      max-width: 550px;
+      margin: auto;
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    h1 {
+      margin-top: 0;
+    }
+
+    label {
+      display: block;
+      margin-top: 20px;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    select,
+    button {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border-radius: 7px;
+    }
+
+    select {
+      border: 1px solid #ccc;
+      background: white;
+    }
+
+    button {
+      margin-top: 25px;
+      border: none;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    #message {
+      margin-top: 20px;
+      padding: 12px;
+      border-radius: 7px;
+      display: none;
+    }
+
+    .success {
+      display: block !important;
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .error {
+      display: block !important;
+      background: #fee2e2;
+      color: #991b1b;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>Permission Admin Panel</h1>
+
+    <p>
+      Change folder access without rebuilding the Docker container.
+    </p>
+
+    <label for="username">User</label>
+    <select id="username">
+      <option value="harsh">Harsh</option>
+    </select>
+
+    <label for="folder">Folder</label>
+    <select id="folder">
+      <option value="">Loading folders...</option>
+    </select>
+
+    <label for="permission">Permission</label>
+    <select id="permission">
+      <option value="rw">Read and Write</option>
+      <option value="ro">Read Only</option>
+      <option value="none">No Access</option>
+    </select>
+
+    <button id="applyButton" type="button">
+      Apply Permission
+    </button>
+
+    <div id="message" role="status"></div>
+  </main>
+
+  <script>
+    const folderSelect = document.getElementById("folder");
+    const applyButton = document.getElementById("applyButton");
+    const message = document.getElementById("message");
+
+    async function loadFolders() {
+      try {
+        const response = await fetch("/api/folders");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message);
+        }
+
+        folderSelect.innerHTML = "";
+
+        data.folders.forEach((folder) => {
+          const option = document.createElement("option");
+          option.value = folder;
+          option.textContent = folder;
+          folderSelect.appendChild(option);
+        });
+      } catch (error) {
+        showMessage(error.message, "error");
+      }
+    }
+
+    async function applyPermission() {
+      const username =
+        document.getElementById("username").value;
+
+      const folder =
+        document.getElementById("folder").value;
+
+      const permission =
+        document.getElementById("permission").value;
+
+      if (!folder) {
+        showMessage("Please select a folder.", "error");
+        return;
+      }
+
+      applyButton.disabled = true;
+      applyButton.textContent = "Applying...";
+
+      try {
+        const response = await fetch("/api/permissions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            username,
+            folder,
+            permission,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || data.message);
+        }
+
+        showMessage(
+          `${username} permission changed to ${permission} for ${folder}.`,
+          "success"
+        );
+      } catch (error) {
+        showMessage(error.message, "error");
+      } finally {
+        applyButton.disabled = false;
+        applyButton.textContent = "Apply Permission";
+      }
+    }
+
+    function showMessage(text, type) {
+      message.textContent = text;
+      message.className = type;
+    }
+
+    applyButton.addEventListener("click", applyPermission);
+
+    loadFolders();
+  </script>
+</body>
+</html>

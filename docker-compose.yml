@@ -1,0 +1,17 @@
+services:
+  code-server:
+    build: .
+    container_name: code-server
+    restart: unless-stopped
+
+    ports:
+      - "8081:8081"
+      - "4000:4000"
+
+    environment:
+      HARSH_PASSWORD: harshPass123
+
+    volumes:
+      - ./workspace:/home/coder/project
+
+    working_dir: /home/coder/project

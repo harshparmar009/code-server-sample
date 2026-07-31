@@ -2,83 +2,193 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+
   <meta
     name="viewport"
     content="width=device-width, initial-scale=1.0"
   />
+
   <title>Code Server Permission Admin</title>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
-      padding: 40px 20px;
+      padding: 35px 20px;
       font-family: Arial, sans-serif;
       background: #f3f4f6;
+      color: #111827;
     }
 
     .container {
-      max-width: 550px;
+      width: min(1150px, 100%);
       margin: auto;
       background: white;
       padding: 30px;
       border-radius: 12px;
-      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+      box-shadow:
+        0 5px 20px
+        rgba(0, 0, 0, 0.08);
     }
 
     h1 {
       margin-top: 0;
+      margin-bottom: 8px;
     }
 
-    label {
+    .description {
+      margin-top: 0;
+      color: #4b5563;
+    }
+
+    .control-group {
+      margin-top: 24px;
+    }
+
+    .control-group label {
       display: block;
-      margin-top: 20px;
       margin-bottom: 8px;
       font-weight: bold;
     }
 
-    select,
-    button {
+    select {
       width: 100%;
       padding: 12px;
       font-size: 16px;
       border-radius: 7px;
-    }
-
-    select {
-      border: 1px solid #ccc;
+      border: 1px solid #d1d5db;
       background: white;
-    }
-
-    button {
-      margin-top: 25px;
-      border: none;
-      background: #2563eb;
-      color: white;
-      cursor: pointer;
-    }
-
-    button:disabled {
-      background: #94a3b8;
-      cursor: not-allowed;
     }
 
     #message {
       margin-top: 20px;
       padding: 12px;
       border-radius: 7px;
-      display: none;
+      min-height: 44px;
+      background: #f8fafc;
     }
 
-    .success {
-      display: block !important;
+    #message.success {
       background: #dcfce7;
       color: #166534;
     }
 
-    .error {
-      display: block !important;
+    #message.error {
       background: #fee2e2;
       color: #991b1b;
+    }
+
+    #message.loading {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+
+    .table-wrapper {
+      margin-top: 20px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .permission-header,
+    .permission-row {
+      display: grid;
+      grid-template-columns:
+        minmax(330px, 1fr)
+        120px
+        110px
+        110px;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 15px;
+    }
+
+    .permission-header {
+      background: #e5e7eb;
+      font-weight: bold;
+      border-bottom: 1px solid #d1d5db;
+    }
+
+    #permissionList {
+      max-height: 620px;
+      overflow-y: auto;
+    }
+
+    .permission-row {
+      background: white;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .permission-row:last-child {
+      border-bottom: none;
+    }
+
+    .permission-row:hover {
+      background: #f9fafb;
+    }
+
+    .permission-row.saving {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
+    .path-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .path-icon {
+      width: 25px;
+      flex-shrink: 0;
+      text-align: center;
+    }
+
+    .path-name {
+      font-family:
+        Consolas,
+        Monaco,
+        monospace;
+      font-size: 14px;
+      word-break: break-word;
+    }
+
+    .radio-cell {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .radio-cell input {
+      width: 20px;
+      height: 20px;
+      cursor: pointer;
+    }
+
+    .loading-state,
+    .empty-state {
+      padding: 25px;
+      text-align: center;
+      color: #6b7280;
+    }
+
+    @media (max-width: 800px) {
+      .container {
+        padding: 20px;
+      }
+
+      .table-wrapper {
+        overflow-x: auto;
+      }
+
+      .permission-header,
+      .permission-row {
+        min-width: 760px;
+      }
     }
   </style>
 </head>
@@ -87,118 +197,362 @@
   <main class="container">
     <h1>Permission Admin Panel</h1>
 
-    <p>
-      Change folder access without rebuilding the Docker container.
+    <p class="description">
+      View and change file or folder access
     </p>
 
-    <label for="username">User</label>
-    <select id="username">
-      <option value="harsh">Harsh</option>
-    </select>
+    <div class="control-group">
+      <label for="username">User</label>
 
-    <label for="folder">Folder</label>
-    <select id="folder">
-      <option value="">Loading folders...</option>
-    </select>
+      <select id="username">
+        <option value="harsh">Harsh</option>
+      </select>
+    </div>
 
-    <label for="permission">Permission</label>
-    <select id="permission">
-      <option value="rw">Read and Write</option>
-      <option value="ro">Read Only</option>
-      <option value="none">No Access</option>
-    </select>
+    <div id="message" role="status">
+      Loading current permissions...
+    </div>
 
-    <button id="applyButton" type="button">
-      Apply Permission
-    </button>
+    <div class="table-wrapper">
+      <div class="permission-header">
+        <span>File or folder</span>
+        <span>Read/Write</span>
+        <span>Read Only</span>
+        <span>No Access</span>
+      </div>
 
-    <div id="message" role="status"></div>
+      <div id="permissionList">
+        <div class="loading-state">
+          Loading permissions...
+        </div>
+      </div>
+    </div>
   </main>
 
   <script>
-    const folderSelect = document.getElementById("folder");
-    const applyButton = document.getElementById("applyButton");
-    const message = document.getElementById("message");
+    const usernameSelect =
+      document.getElementById("username");
 
-    async function loadFolders() {
-      try {
-        const response = await fetch("/api/folders");
-        const data = await response.json();
+    const permissionList =
+      document.getElementById(
+        "permissionList"
+      );
 
-        if (!response.ok) {
-          throw new Error(data.message);
-        }
+    const message =
+      document.getElementById("message");
 
-        folderSelect.innerHTML = "";
+    let currentItems = [];
 
-        data.folders.forEach((folder) => {
-          const option = document.createElement("option");
-          option.value = folder;
-          option.textContent = folder;
-          folderSelect.appendChild(option);
-        });
-      } catch (error) {
-        showMessage(error.message, "error");
-      }
-    }
-
-    async function applyPermission() {
-      const username =
-        document.getElementById("username").value;
-
-      const folder =
-        document.getElementById("folder").value;
-
-      const permission =
-        document.getElementById("permission").value;
-
-      if (!folder) {
-        showMessage("Please select a folder.", "error");
-        return;
-      }
-
-      applyButton.disabled = true;
-      applyButton.textContent = "Applying...";
-
-      try {
-        const response = await fetch("/api/permissions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            username,
-            folder,
-            permission,
-          }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || data.message);
-        }
-
-        showMessage(
-          `${username} permission changed to ${permission} for ${folder}.`,
-          "success"
-        );
-      } catch (error) {
-        showMessage(error.message, "error");
-      } finally {
-        applyButton.disabled = false;
-        applyButton.textContent = "Apply Permission";
-      }
-    }
-
-    function showMessage(text, type) {
+    function showMessage(text, type = "") {
       message.textContent = text;
       message.className = type;
     }
 
-    applyButton.addEventListener("click", applyPermission);
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
 
-    loadFolders();
+    function getPermissionLabel(permission) {
+      const labels = {
+        rw: "Read/Write",
+        ro: "Read Only",
+        none: "No Access",
+      };
+
+      return labels[permission] || permission;
+    }
+
+    function createPermissionRow(item) {
+      const encodedPath =
+        encodeURIComponent(item.path);
+
+      const icon =
+        item.type === "folder"
+          ? "📁"
+          : "📄";
+
+      const inputName =
+        `permission-${encodedPath}`;
+
+      return `
+        <div
+          class="permission-row"
+          data-path="${escapeHtml(item.path)}"
+        >
+          <div class="path-cell">
+            <span class="path-icon">
+              ${icon}
+            </span>
+
+            <span class="path-name">
+              ${escapeHtml(item.path)}
+            </span>
+          </div>
+
+          <label class="radio-cell">
+            <input
+              type="radio"
+              name="${inputName}"
+              value="rw"
+              data-path="${encodedPath}"
+              ${
+                item.permission === "rw"
+                  ? "checked"
+                  : ""
+              }
+            />
+          </label>
+
+          <label class="radio-cell">
+            <input
+              type="radio"
+              name="${inputName}"
+              value="ro"
+              data-path="${encodedPath}"
+              ${
+                item.permission === "ro"
+                  ? "checked"
+                  : ""
+              }
+            />
+          </label>
+
+          <label class="radio-cell">
+            <input
+              type="radio"
+              name="${inputName}"
+              value="none"
+              data-path="${encodedPath}"
+              ${
+                item.permission === "none"
+                  ? "checked"
+                  : ""
+              }
+            />
+          </label>
+        </div>
+      `;
+    }
+
+    function renderPermissions(items) {
+      currentItems = items;
+
+      if (items.length === 0) {
+        permissionList.innerHTML = `
+          <div class="empty-state">
+            No files or folders found.
+          </div>
+        `;
+
+        return;
+      }
+
+      permissionList.innerHTML = items
+        .map(createPermissionRow)
+        .join("");
+    }
+
+    async function loadPermissions({
+      showLoadingMessage = true,
+    } = {}) {
+      const username =
+        usernameSelect.value;
+
+      if (showLoadingMessage) {
+        permissionList.innerHTML = `
+          <div class="loading-state">
+            Loading current permissions...
+          </div>
+        `;
+
+        showMessage(
+          "Reading ACL permissions...",
+          "loading"
+        );
+      }
+
+      const response = await fetch(
+        `/api/permissions?user=${
+          encodeURIComponent(username)
+        }`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+          data.message ||
+          "Unable to load permissions."
+        );
+      }
+
+      renderPermissions(data.items);
+    }
+
+    async function changePermission({
+      targetPath,
+      permission,
+      row,
+    }) {
+      const username =
+        usernameSelect.value;
+
+      row.classList.add("saving");
+
+      showMessage(
+        `Changing ${targetPath} to ${
+          getPermissionLabel(permission)
+        }...`,
+        "loading"
+      );
+
+      try {
+        const response = await fetch(
+          "/api/permissions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
+            body: JSON.stringify({
+              username,
+              targetPath,
+              permission,
+            }),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error ||
+            data.message ||
+            "Permission change failed."
+          );
+        }
+
+        /*
+         * Reload the whole table immediately.
+         *
+         * This is important because changing a folder
+         * recursively also changes all child rows.
+         */
+        await loadPermissions({
+          showLoadingMessage: false,
+        });
+
+        showMessage(
+          `${targetPath} is now ${
+            getPermissionLabel(
+              data.permission
+            )
+          }.`,
+          "success"
+        );
+      } catch (error) {
+        showMessage(
+          error.message,
+          "error"
+        );
+
+        /*
+         * Reload real ACL values if an update fails,
+         * restoring the correct radio selection.
+         */
+        try {
+          await loadPermissions({
+            showLoadingMessage: false,
+          });
+        } catch (reloadError) {
+          console.error(reloadError);
+        }
+      } finally {
+        row.classList.remove("saving");
+      }
+    }
+
+    permissionList.addEventListener(
+      "change",
+      async (event) => {
+        const input = event.target;
+
+        if (
+          !(input instanceof HTMLInputElement) ||
+          input.type !== "radio"
+        ) {
+          return;
+        }
+
+        const encodedPath =
+          input.dataset.path;
+
+        const targetPath =
+          decodeURIComponent(encodedPath);
+
+        const permission =
+          input.value;
+
+        const row =
+          input.closest(".permission-row");
+
+        await changePermission({
+          targetPath,
+          permission,
+          row,
+        });
+      }
+    );
+
+    usernameSelect.addEventListener(
+      "change",
+      async () => {
+        try {
+          await loadPermissions();
+
+          showMessage(
+            "Current permissions loaded.",
+            "success"
+          );
+        } catch (error) {
+          showMessage(
+            error.message,
+            "error"
+          );
+        }
+      }
+    );
+
+    async function initialize() {
+      try {
+        await loadPermissions();
+
+        showMessage(
+          "Current permissions loaded.",
+          "success"
+        );
+      } catch (error) {
+        permissionList.innerHTML = `
+          <div class="empty-state">
+            ${escapeHtml(error.message)}
+          </div>
+        `;
+
+        showMessage(
+          error.message,
+          "error"
+        );
+      }
+    }
+
+    initialize();
   </script>
 </body>
 </html>

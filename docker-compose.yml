@@ -13,5 +13,8 @@ services:
 
     volumes:
       - ./workspace:/home/coder/project
+      - ./ssh/github_key:/home/harsh/.ssh/id_ed25519:ro
+      - ./ssh/gitlab_key:/home/harsh/.ssh/gitlab_key:ro
+      - ./ssh/config:/home/harsh/.ssh/config:ro
 
     working_dir: /home/coder/project

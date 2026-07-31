@@ -10,9 +10,11 @@ RUN curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
 
 RUN useradd -m -s /bin/bash harsh \
     && mkdir -p \
+       /home/harsh/.ssh \
        /home/harsh/.local/share/code-server \
        /home/harsh/.local/share/code-server/extensions \
-    && chown -R harsh:harsh /home/harsh
+    && chown -R harsh:harsh /home/harsh \
+    && chmod 700 /home/harsh/.ssh
 
 COPY permission-admin /permission-admin
 

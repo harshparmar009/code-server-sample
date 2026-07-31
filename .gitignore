@@ -43,3 +43,4 @@ Thumbs.db
 
 # Optional Docker override
 docker-compose.override.yml
+ssh/

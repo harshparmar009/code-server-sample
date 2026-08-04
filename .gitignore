@@ -1,7 +1,9 @@
 # Node dependencies
 node_modules/
+**/node_modules/
 permission-admin/node_modules/
 workspace/**/node_modules/
+permission-admin/data/
 
 # Environment files
 .env
@@ -22,6 +24,7 @@ coverage/
 workspace/**/dist/
 workspace/**/build/
 workspace/**/coverage/
+workspaces/*/.vscode/
 
 # Editor files
 .vscode/
@@ -44,3 +47,13 @@ Thumbs.db
 # Optional Docker override
 docker-compose.override.yml
 ssh/
+
+# Ignore everything inside user workspaces
+workspaces/harsh/*
+workspaces/ravi/*
+workspaces/tanisha/*
+
+# Keep workspace placeholder files
+!workspaces/harsh/.gitkeep
+!workspaces/ravi/.gitkeep
+!workspaces/tanisha/.gitkeep

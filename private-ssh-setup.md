@@ -126,7 +126,7 @@ In GitLab:
 
 The GitLab account must already have access to the private repository that the project will clone.
 
----
+----
 
 ## 6. Create the SSH configuration file
 

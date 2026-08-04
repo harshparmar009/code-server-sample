@@ -1,20 +1,180 @@
+name: code-server-v3
+
 services:
-  code-server:
-    build: .
-    container_name: code-server
+  permission-admin:
+    build:
+      context: ./permission-admin
+      dockerfile: Dockerfile
+
+    image: code-server-v3-permission-admin
+    container_name: permission-admin-v3
+
     restart: unless-stopped
 
     ports:
-      - "8081:8081"
-      - "4000:4000"
+      # Admin UI:
+      # http://localhost:4003
+      - "127.0.0.1:4003:4000"
 
     environment:
-      HARSH_PASSWORD: harshPass123
+      # Admin backend will scan:
+      # /workspaces/harsh
+      # /workspaces/ravi
+      WORKSPACES_ROOT: /workspaces
 
     volumes:
-      - ./workspace:/home/coder/project
-      - ./ssh/github_key:/home/harsh/.ssh/id_ed25519:ro
-      - ./ssh/gitlab_key:/home/harsh/.ssh/gitlab_key:ro
-      - ./ssh/config:/home/harsh/.ssh/config:ro
+      # Persistent JSON permission files.
+      - ./permission-admin/data:/permission-admin/data
 
-    working_dir: /home/coder/project
+      # Admin can inspect all user workspaces,
+      # but cannot modify source files.
+      - ./workspaces:/workspaces:ro
+
+    networks:
+      - permission-network
+
+  harsh-code-server:
+    build:
+      context: .
+      dockerfile: user-code-server/Dockerfile
+
+      args:
+        USERNAME: harsh
+        USER_UID: 1001
+        USER_GID: 1001
+
+    image: code-server-v3-user-harsh
+    container_name: harsh-code-server-v3
+
+    restart: unless-stopped
+
+    depends_on:
+      permission-admin:
+        condition: service_started
+
+    environment:
+      USERNAME: harsh
+      PROJECT_PATH: /workspace
+
+      # code-server login password.
+      PASSWORD: harshPass123
+
+      # Extension identity and Admin API.
+      PERMISSION_USER: harsh
+      PERMISSION_API_URL: http://permission-admin:4000
+
+    ports:
+      # Harsh code-server:
+      # http://localhost:8086
+      - "8086:8081"
+
+    volumes:
+      # Harsh sees only Harsh's workspace.
+      - ./workspaces/harsh:/workspace
+
+      # Harsh's SSH configuration.
+      - ./ssh/harsh/github_key:/home/harsh/.ssh/id_ed25519:ro
+      - ./ssh/harsh/gitlab_key:/home/harsh/.ssh/gitlab_key:ro
+      - ./ssh/harsh/config:/home/harsh/.ssh/config:ro
+
+    networks:
+      - permission-network
+
+  ravi-code-server:
+    build:
+      context: .
+      dockerfile: user-code-server/Dockerfile
+
+      args:
+        USERNAME: ravi
+        USER_UID: 1002
+        USER_GID: 1002
+
+    image: code-server-v3-user-ravi
+    container_name: ravi-code-server-v3
+
+    restart: unless-stopped
+
+    depends_on:
+      permission-admin:
+        condition: service_started
+
+    environment:
+      USERNAME: ravi
+      PROJECT_PATH: /workspace
+
+      # code-server login password.
+      PASSWORD: raviPass123
+
+      # Extension identity and Admin API.
+      PERMISSION_USER: ravi
+      PERMISSION_API_URL: http://permission-admin:4000
+
+    ports:
+      # Ravi code-server:
+      # http://localhost:8087
+      - "8087:8081"
+
+    volumes:
+      # Ravi sees only Ravi's workspace.
+      - ./workspaces/ravi:/workspace
+
+      # Ravi's own SSH configuration.
+      - ./ssh/ravi/github_key:/home/ravi/.ssh/id_ed25519:ro
+      - ./ssh/ravi/gitlab_key:/home/ravi/.ssh/gitlab_key:ro
+      - ./ssh/ravi/config:/home/ravi/.ssh/config:ro
+
+    networks:
+      - permission-network
+
+  tanisha-code-server:
+    build:
+      context: .
+      dockerfile: user-code-server/Dockerfile
+
+      args:
+        USERNAME: tanisha
+        USER_UID: 1003
+        USER_GID: 1003
+
+    image: code-server-v3-user-tanisha
+    container_name: tanisha-code-server-v3
+
+    restart: unless-stopped
+
+    depends_on:
+      permission-admin:
+        condition: service_started
+
+    environment:
+      USERNAME: tanisha
+      PROJECT_PATH: /workspace
+
+      # code-server login password.
+      PASSWORD: tanishaPass123
+
+      # Extension identity and Admin API.
+      PERMISSION_USER: tanisha
+      PERMISSION_API_URL: http://permission-admin:4000
+
+    ports:
+      # Tanisha code-server:
+      # http://localhost:8088
+      - "8088:8081"
+
+    volumes:
+      # Tanisha sees only Tanisha's workspace.
+      - ./workspaces/tanisha:/workspace
+
+      # Tanisha's own SSH configuration.
+      # - ./ssh/tanisha/github_key:/home/tanisha/.ssh/id_ed25519:ro
+      # - ./ssh/tanisha/gitlab_key:/home/tanisha/.ssh/gitlab_key:ro
+      # - ./ssh/tanisha/config:/home/tanisha/.ssh/config:ro
+
+    networks:
+      - permission-network    
+
+networks:
+  permission-network:
+    name: code-server-v3-permission-network
+    driver: bridge

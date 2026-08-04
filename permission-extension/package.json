@@ -1,0 +1,63 @@
+{
+  "name": "code-server-permission-manager",
+  "displayName": "Code Server Permission Manager",
+  "description": "Loads repository permissions from the Permission Admin API and applies them inside code-server.",
+  "version": "1.0.1",
+  "publisher": "local",
+  "private": true,
+  "main": "./extension.js",
+  "engines": {
+    "vscode": "^1.79.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "permissionManager.refresh",
+        "title": "Permission Manager: Refresh Permissions"
+      },
+      {
+        "command": "permissionManager.showStatus",
+        "title": "Permission Manager: Show Status"
+      }
+    ],
+    "configuration": {
+      "title": "Permission Manager",
+      "properties": {
+        "permissionManager.apiUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4000",
+          "description": "Permission Admin API URL."
+        },
+        "permissionManager.user": {
+          "type": "string",
+          "default": "harsh",
+          "description": "Permission user identity."
+        },
+        "permissionManager.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 2,
+          "maximum": 300,
+          "description": "How frequently permissions are refreshed."
+        },
+        "permissionManager.showNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show notifications when permission rules change."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "npx @vscode/vsce package --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.6.0"
+  }
+}

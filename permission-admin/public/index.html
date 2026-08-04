@@ -8,7 +8,9 @@
     content="width=device-width, initial-scale=1.0"
   />
 
-  <title>Code Server Permission Admin</title>
+  <title>
+    Code Server Permission Admin V3
+  </title>
 
   <style>
     * {
@@ -42,9 +44,23 @@
     .description {
       margin-top: 0;
       color: #4b5563;
+      line-height: 1.5;
     }
 
-    .control-group {
+    .architecture-note {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-size: 14px;
+    }
+
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
       margin-top: 24px;
     }
 
@@ -61,6 +77,12 @@
       border-radius: 7px;
       border: 1px solid #d1d5db;
       background: white;
+    }
+
+    select:disabled {
+      cursor: not-allowed;
+      background: #f3f4f6;
+      color: #6b7280;
     }
 
     #message {
@@ -84,6 +106,25 @@
     #message.loading {
       background: #dbeafe;
       color: #1d4ed8;
+    }
+
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .summary-item {
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: #f8fafc;
+      border: 1px solid #e5e7eb;
+      font-size: 14px;
+    }
+
+    .summary-item strong {
+      margin-right: 5px;
     }
 
     .table-wrapper {
@@ -181,6 +222,10 @@
         padding: 20px;
       }
 
+      .control-grid {
+        grid-template-columns: 1fr;
+      }
+
       .table-wrapper {
         overflow-x: auto;
       }
@@ -195,22 +240,77 @@
 
 <body>
   <main class="container">
-    <h1>Permission Admin Panel</h1>
+    <h1>
+      Permission Admin Panel V3
+    </h1>
 
     <p class="description">
-      View and change file or folder access
+      Select a repository and user, then assign
+      Read/Write, Read Only, or No Access permission.
     </p>
 
-    <div class="control-group">
-      <label for="username">User</label>
-
-      <select id="username">
-        <option value="harsh">Harsh</option>
-      </select>
+    <div class="architecture-note">
+      One Admin container manages permissions for
+      separate user code-server containers.
     </div>
 
-    <div id="message" role="status">
-      Loading current permissions...
+    <div class="control-grid">
+      <div class="control-group">
+        <label for="repository">
+          Repository
+        </label>
+
+        <select id="repository">
+          <option value="">
+            Loading repositories...
+          </option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="username">
+          User
+        </label>
+
+        <select id="username">
+          <option value="">
+            Loading users...
+          </option>
+        </select>
+      </div>
+    </div>
+
+    <div
+      id="message"
+      role="status"
+    >
+      Loading repositories...
+    </div>
+
+    <div
+      id="summary"
+      class="summary"
+      hidden
+    >
+      <div class="summary-item">
+        <strong>Read/Write:</strong>
+        <span id="rwCount">0</span>
+      </div>
+
+      <div class="summary-item">
+        <strong>Read Only:</strong>
+        <span id="roCount">0</span>
+      </div>
+
+      <div class="summary-item">
+        <strong>No Access:</strong>
+        <span id="noneCount">0</span>
+      </div>
+
+      <div class="summary-item">
+        <strong>Last saved:</strong>
+        <span id="savedAt">Not saved yet</span>
+      </div>
     </div>
 
     <div class="table-wrapper">
@@ -223,15 +323,22 @@
 
       <div id="permissionList">
         <div class="loading-state">
-          Loading permissions...
+          Select a repository.
         </div>
       </div>
     </div>
   </main>
 
   <script>
+    const repositorySelect =
+      document.getElementById(
+        "repository"
+      );
+
     const usernameSelect =
-      document.getElementById("username");
+      document.getElementById(
+        "username"
+      );
 
     const permissionList =
       document.getElementById(
@@ -239,11 +346,41 @@
       );
 
     const message =
-      document.getElementById("message");
+      document.getElementById(
+        "message"
+      );
+
+    const summary =
+      document.getElementById(
+        "summary"
+      );
+
+    const rwCount =
+      document.getElementById(
+        "rwCount"
+      );
+
+    const roCount =
+      document.getElementById(
+        "roCount"
+      );
+
+    const noneCount =
+      document.getElementById(
+        "noneCount"
+      );
+
+    const savedAtElement =
+      document.getElementById(
+        "savedAt"
+      );
 
     let currentItems = [];
 
-    function showMessage(text, type = "") {
+    function showMessage(
+      text,
+      type = ""
+    ) {
       message.textContent = text;
       message.className = type;
     }
@@ -257,19 +394,98 @@
         .replaceAll("'", "&#039;");
     }
 
-    function getPermissionLabel(permission) {
+    function getPermissionLabel(
+      permission
+    ) {
       const labels = {
         rw: "Read/Write",
         ro: "Read Only",
         none: "No Access",
       };
 
-      return labels[permission] || permission;
+      return (
+        labels[permission] ||
+        permission
+      );
     }
 
-    function createPermissionRow(item) {
+    function formatSavedAt(savedAt) {
+      if (!savedAt) {
+        return "Not saved yet";
+      }
+
+      const date =
+        new Date(savedAt);
+
+      if (
+        Number.isNaN(
+          date.getTime()
+        )
+      ) {
+        return savedAt;
+      }
+
+      return date.toLocaleString();
+    }
+
+    function updateSummary(
+      items,
+      savedAt
+    ) {
+      const counts = {
+        rw: 0,
+        ro: 0,
+        none: 0,
+      };
+
+      for (const item of items) {
+        if (
+          Object.hasOwn(
+            counts,
+            item.permission
+          )
+        ) {
+          counts[
+            item.permission
+          ] += 1;
+        }
+      }
+
+      rwCount.textContent =
+        counts.rw;
+
+      roCount.textContent =
+        counts.ro;
+
+      noneCount.textContent =
+        counts.none;
+
+      savedAtElement.textContent =
+        formatSavedAt(savedAt);
+
+      summary.hidden = false;
+    }
+
+    function resetSummary() {
+      currentItems = [];
+
+      rwCount.textContent = "0";
+      roCount.textContent = "0";
+      noneCount.textContent = "0";
+
+      savedAtElement.textContent =
+        "Not saved yet";
+
+      summary.hidden = true;
+    }
+
+    function createPermissionRow(
+      item
+    ) {
       const encodedPath =
-        encodeURIComponent(item.path);
+        encodeURIComponent(
+          item.path
+        );
 
       const icon =
         item.type === "folder"
@@ -282,7 +498,11 @@
       return `
         <div
           class="permission-row"
-          data-path="${escapeHtml(item.path)}"
+          data-path="${
+            escapeHtml(
+              item.path
+            )
+          }"
         >
           <div class="path-cell">
             <span class="path-icon">
@@ -290,11 +510,18 @@
             </span>
 
             <span class="path-name">
-              ${escapeHtml(item.path)}
+              ${
+                escapeHtml(
+                  item.path
+                )
+              }
             </span>
           </div>
 
-          <label class="radio-cell">
+          <label
+            class="radio-cell"
+            title="Read and modify"
+          >
             <input
               type="radio"
               name="${inputName}"
@@ -308,7 +535,10 @@
             />
           </label>
 
-          <label class="radio-cell">
+          <label
+            class="radio-cell"
+            title="Read but do not modify"
+          >
             <input
               type="radio"
               name="${inputName}"
@@ -322,7 +552,10 @@
             />
           </label>
 
-          <label class="radio-cell">
+          <label
+            class="radio-cell"
+            title="Block access"
+          >
             <input
               type="radio"
               name="${inputName}"
@@ -339,60 +572,308 @@
       `;
     }
 
-    function renderPermissions(items) {
+    function renderPermissions(
+      items,
+      savedAt = null
+    ) {
       currentItems = items;
 
-      if (items.length === 0) {
+      if (
+        !Array.isArray(items) ||
+        items.length === 0
+      ) {
         permissionList.innerHTML = `
           <div class="empty-state">
             No files or folders found.
           </div>
         `;
 
+        updateSummary(
+          [],
+          savedAt
+        );
+
         return;
       }
 
-      permissionList.innerHTML = items
-        .map(createPermissionRow)
-        .join("");
+      permissionList.innerHTML =
+        items
+          .map(
+            createPermissionRow
+          )
+          .join("");
+
+      updateSummary(
+        items,
+        savedAt
+      );
+    }
+
+    async function getJsonResponse(
+      response
+    ) {
+      let data;
+
+      try {
+        data =
+          await response.json();
+      } catch {
+        throw new Error(
+          `Server returned HTTP ${
+            response.status
+          } instead of JSON.`
+        );
+      }
+
+      return data;
+    }
+
+    function setControlsDisabled(
+      disabled
+    ) {
+      repositorySelect.disabled =
+        disabled;
+
+      usernameSelect.disabled =
+        disabled;
+    }
+
+    async function loadUsers() {
+  usernameSelect.disabled = true;
+
+  usernameSelect.innerHTML = `
+    <option value="">
+      Loading users...
+    </option>
+  `;
+
+  const response =
+    await fetch("/api/users");
+
+  const data =
+    await getJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(
+      data.error ||
+      data.message ||
+      "Unable to load users."
+    );
+  }
+
+  usernameSelect.innerHTML = "";
+
+  for (const user of data.users) {
+    const option =
+      document.createElement(
+        "option"
+      );
+
+    option.value = user.value;
+    option.textContent = user.label;
+
+    usernameSelect.appendChild(
+      option
+    );
+  }
+
+  if (!data.users.length) {
+    usernameSelect.innerHTML = `
+      <option value="">
+        No users found
+      </option>
+    `;
+
+    throw new Error(
+      "No users are configured."
+    );
+  }
+
+  usernameSelect.disabled = false;
+}
+
+    async function loadRepositories() {
+      setControlsDisabled(true);
+      resetSummary();
+
+      repositorySelect.innerHTML = `
+        <option value="">
+          Loading repositories...
+        </option>
+      `;
+
+      permissionList.innerHTML = `
+        <div class="loading-state">
+          Loading repositories...
+        </div>
+      `;
+
+      showMessage(
+        `Reading Git repositories for ${username}...`,
+        "loading"
+      );
+
+      try {
+        const username =
+          usernameSelect.value;
+
+        const query =
+          new URLSearchParams({
+            user: username,
+          });
+
+        const response =
+          await fetch(
+            `/api/repositories?${query.toString()}`
+          );
+
+        const data =
+          await getJsonResponse(
+            response
+          );
+
+        if (!response.ok) {
+          throw new Error(
+            data.error ||
+            data.message ||
+            "Unable to load repositories."
+          );
+        }
+
+        repositorySelect.innerHTML = `
+          <option value="">
+            Select a repository
+          </option>
+        `;
+
+        for (
+          const repository of
+          data.repositories
+        ) {
+          const option =
+            document.createElement(
+              "option"
+            );
+
+          option.value =
+            repository.name;
+
+          option.textContent =
+            repository.name;
+
+          repositorySelect
+            .appendChild(option);
+        }
+
+        if (
+          !data.repositories.length
+        ) {
+          permissionList.innerHTML = `
+            <div class="empty-state">
+              No Git repositories were found
+              for this user.
+            </div>
+          `;
+
+          showMessage(
+            "No Git repositories found.",
+            "error"
+          );
+
+          return;
+        }
+
+        permissionList.innerHTML = `
+          <div class="empty-state">
+            Select a repository.
+          </div>
+        `;
+
+        showMessage(
+          `${
+            data.repositories.length
+          } Git repositories loaded.`,
+          "success"
+        );
+      } finally {
+        setControlsDisabled(false);
+      }
     }
 
     async function loadPermissions({
       showLoadingMessage = true,
     } = {}) {
+      const repository =
+        repositorySelect.value;
+
       const username =
         usernameSelect.value;
 
-      if (showLoadingMessage) {
+      if (!repository) {
+        resetSummary();
+
         permissionList.innerHTML = `
-          <div class="loading-state">
-            Loading current permissions...
+          <div class="empty-state">
+            Select a repository.
           </div>
         `;
 
         showMessage(
-          "Reading ACL permissions...",
+          "Select a repository first."
+        );
+
+        return;
+      }
+
+      setControlsDisabled(true);
+
+      if (showLoadingMessage) {
+        permissionList.innerHTML = `
+          <div class="loading-state">
+            Loading saved permissions...
+          </div>
+        `;
+
+        showMessage(
+          "Reading saved JSON permissions...",
           "loading"
         );
       }
 
-      const response = await fetch(
-        `/api/permissions?user=${
-          encodeURIComponent(username)
-        }`
-      );
+      try {
+        const query =
+          new URLSearchParams({
+            repository,
+            user: username,
+          });
 
-      const data = await response.json();
+        const response =
+          await fetch(
+            `/api/permissions?${
+              query.toString()
+            }`
+          );
 
-      if (!response.ok) {
-        throw new Error(
-          data.error ||
-          data.message ||
-          "Unable to load permissions."
+        const data =
+          await getJsonResponse(
+            response
+          );
+
+        if (!response.ok) {
+          throw new Error(
+            data.error ||
+            data.message ||
+            "Unable to load permissions."
+          );
+        }
+
+        renderPermissions(
+          data.items,
+          data.savedAt
         );
+      } finally {
+        setControlsDisabled(false);
       }
-
-      renderPermissions(data.items);
     }
 
     async function changePermission({
@@ -400,53 +881,79 @@
       permission,
       row,
     }) {
+      const repository =
+        repositorySelect.value;
+
       const username =
         usernameSelect.value;
 
-      row.classList.add("saving");
+      if (!repository) {
+        showMessage(
+          "Select a repository first.",
+          "error"
+        );
+
+        return;
+      }
+
+      row.classList.add(
+        "saving"
+      );
+
+      setControlsDisabled(true);
 
       showMessage(
-        `Changing ${targetPath} to ${
-          getPermissionLabel(permission)
+        `Saving ${targetPath} as ${
+          getPermissionLabel(
+            permission
+          )
         }...`,
         "loading"
       );
 
       try {
-        const response = await fetch(
-          "/api/permissions",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-            body: JSON.stringify({
-              username,
-              targetPath,
-              permission,
-            }),
-          }
-        );
+        const response =
+          await fetch(
+            "/api/permissions",
+            {
+              method: "POST",
 
-        const data = await response.json();
+              headers: {
+                "Content-Type":
+                  "application/json",
+              },
+
+              body: JSON.stringify({
+                repository,
+                username,
+                targetPath,
+                permission,
+              }),
+            }
+          );
+
+        const data =
+          await getJsonResponse(
+            response
+          );
 
         if (!response.ok) {
           throw new Error(
             data.error ||
             data.message ||
-            "Permission change failed."
+            "Permission save failed."
           );
         }
 
         /*
-         * Reload the whole table immediately.
+         * Reload all saved JSON permissions.
          *
-         * This is important because changing a folder
-         * recursively also changes all child rows.
+         * A folder permission is also saved for
+         * its current child files and folders.
          */
         await loadPermissions({
-          showLoadingMessage: false,
+          showLoadingMessage:
+            false,
         });
 
         showMessage(
@@ -464,28 +971,41 @@
         );
 
         /*
-         * Reload real ACL values if an update fails,
-         * restoring the correct radio selection.
+         * Restore the last saved JSON values
+         * when saving fails.
          */
         try {
           await loadPermissions({
-            showLoadingMessage: false,
+            showLoadingMessage:
+              false,
           });
-        } catch (reloadError) {
-          console.error(reloadError);
+        } catch (
+          reloadError
+        ) {
+          console.error(
+            reloadError
+          );
         }
       } finally {
-        row.classList.remove("saving");
+        row.classList.remove(
+          "saving"
+        );
+
+        setControlsDisabled(false);
       }
     }
 
     permissionList.addEventListener(
       "change",
       async (event) => {
-        const input = event.target;
+        const input =
+          event.target;
 
         if (
-          !(input instanceof HTMLInputElement) ||
+          !(
+            input instanceof
+            HTMLInputElement
+          ) ||
           input.type !== "radio"
         ) {
           return;
@@ -494,33 +1014,77 @@
         const encodedPath =
           input.dataset.path;
 
-        const targetPath =
-          decodeURIComponent(encodedPath);
+        if (!encodedPath) {
+          return;
+        }
 
-        const permission =
-          input.value;
+        const targetPath =
+          decodeURIComponent(
+            encodedPath
+          );
 
         const row =
-          input.closest(".permission-row");
+          input.closest(
+            ".permission-row"
+          );
+
+        if (!row) {
+          return;
+        }
 
         await changePermission({
           targetPath,
-          permission,
+          permission:
+            input.value,
           row,
         });
       }
     );
 
-    usernameSelect.addEventListener(
+    repositorySelect.addEventListener(
       "change",
       async () => {
         try {
           await loadPermissions();
 
+          if (
+            repositorySelect.value
+          ) {
+            showMessage(
+              "Saved permissions loaded.",
+              "success"
+            );
+          }
+        } catch (error) {
+          resetSummary();
+
+          permissionList.innerHTML = `
+            <div class="empty-state">
+              ${
+                escapeHtml(
+                  error.message
+                )
+              }
+            </div>
+          `;
+
           showMessage(
-            "Current permissions loaded.",
-            "success"
+            error.message,
+            "error"
           );
+        }
+      }
+    );
+
+   usernameSelect.addEventListener(
+      "change",
+      async () => {
+        repositorySelect.value = "";
+
+        resetSummary();
+
+        try {
+          await loadRepositories();
         } catch (error) {
           showMessage(
             error.message,
@@ -530,29 +1094,29 @@
       }
     );
 
-    async function initialize() {
-      try {
-        await loadPermissions();
+    async function initializePage() {
+  try {
+    await loadUsers();
+    await loadRepositories();
+  } catch (error) {
+    showMessage(
+      error.message,
+      "error"
+    );
 
-        showMessage(
-          "Current permissions loaded.",
-          "success"
-        );
-      } catch (error) {
-        permissionList.innerHTML = `
-          <div class="empty-state">
-            ${escapeHtml(error.message)}
-          </div>
-        `;
+    permissionList.innerHTML = `
+      <div class="empty-state">
+        ${
+          escapeHtml(
+            error.message
+          )
+        }
+      </div>
+    `;
+  }
+}
 
-        showMessage(
-          error.message,
-          "error"
-        );
-      }
-    }
-
-    initialize();
+initializePage();
   </script>
 </body>
 </html>

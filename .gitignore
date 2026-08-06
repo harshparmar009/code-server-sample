@@ -6,6 +6,10 @@ node_modules/
 **/node_modules/
 permission-admin/node_modules/
 
+
+*Zone.Identifier
+*:Zone.Identifier
+
 # ===========================
 # Runtime data
 # ===========================

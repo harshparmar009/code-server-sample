@@ -10,17 +10,32 @@ cd your-repo
 
 ## This is important commands after cloning
 
---
+--Step 1
+
 docker compose --profile build \
   build user-image
---
+
+ or 
+
+docker compose --profile build build user-image 
 
 --
+
+--Step 2
+
 docker compose up -d \
   --build \
   provisioner \
   permission-admin
+
+  or
+
+docker compose up -d --build provisioner permission-admin  
+
 --  
+
+--Step 3 Admin UI
+go to the http://localhost:4003
 
 
 after creating new user container this store in inside docker data not in local compose file

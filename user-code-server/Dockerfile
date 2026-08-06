@@ -34,7 +34,10 @@ RUN apt-get update \
        openssh-client \
        gosu \
        nodejs \
-    && rm -rf /var/lib/apt/lists/*
+       npm \
+    && node --version \
+    && npm --version \
+    && rm -rf /var/lib/apt/lists/*    
 
 # This image is not tied to Harsh, Ravi or any other user.
 # The actual Linux user is created by entrypoint.sh when

@@ -1,3 +1,28 @@
+--
+
+## IMPORTANT COMMAND AFTER CLONE
+
+AFTER CLONE this
+
+--
+cd your-repo
+--
+
+## This is important commands after cloning
+
+--
+docker compose --profile build \
+  build user-image
+--
+
+--
+docker compose up -d \
+  --build \
+  provisioner \
+  permission-admin
+--  
+
+
 after creating new user container this store in inside docker data not in local compose file
 
 ## 1

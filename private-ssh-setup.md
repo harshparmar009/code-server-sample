@@ -8,9 +8,24 @@ The project uses SSH so the `permission-admin` container can clone private GitLa
 
 Do not share or commit the existing private keys:
 
+Create tanisha SSH dir if want to add git SSH 
+
+mkdir -p ssh/tanisha
+chmod 700 ssh/tanisha
+
+Tanisha should use her own GitHub/GitLab SSH keys.
+
+Recommended files:
+ssh/tanisha/
+├── config
+├── github_key
+├── github_key.pub
+├── gitlab_key
+└── gitlab_key.pub
+
 ```text
-ssh/gitlab_key
-ssh/github_key
+ssh/tanisha/gitlab_key
+ssh/tanisha/github_key
 ```
 
 Each developer must create and register their own SSH key.
@@ -41,10 +56,12 @@ code-server-setup/
 ├── permission-admin/
 ├── repositories/
 ├── workspaces/
-├── ssh/
-│   ├── config
-│   ├── gitlab_key
-│   └── gitlab_key.pub
+----ssh/tanisha/
+    ├── config
+    ├── github_key
+    ├── github_key.pub
+    ├── gitlab_key
+    └── gitlab_key.pub
 ├── docker-compose.yml
 ├── Dockerfile.admin
 └── Dockerfile.code-server
@@ -57,7 +74,7 @@ The private key remains only on the local machine and is mounted read-only into 
 ## 3. Open the project in Ubuntu/WSL
 
 ```bash
-cd ~/projects/code-server-setup
+cd ~/projects/code-server-setup-v3
 ```
 
 Create the SSH folder if it does not exist:
@@ -75,7 +92,7 @@ Run this command from the project root:
 ```bash
 ssh-keygen -t ed25519 \
   -C "your-email@example.com" \
-  -f ./ssh/gitlab_key
+  -f ./ssh/tanisha/gitlab_key
 ```
 
 When asked for a passphrase, press **Enter** twice to leave it empty.
@@ -85,16 +102,16 @@ This project runs Git commands inside a container, so an encrypted key would req
 The command creates:
 
 ```text
-ssh/gitlab_key       private key — never share this
-ssh/gitlab_key.pub   public key — add this to GitLab
+ssh/tanisha/gitlab_key       private key — never share this
+ssh/tanisha/gitlab_key.pub   public key — add this to GitLab
 ```
 
 Set safe permissions:
 
 ```bash
 chmod 700 ssh
-chmod 600 ssh/gitlab_key
-chmod 644 ssh/gitlab_key.pub
+chmod 600 ssh/tanisha/gitlab_key
+chmod 644 ssh/tanisha/gitlab_key.pub
 ```
 
 ---
@@ -104,7 +121,7 @@ chmod 644 ssh/gitlab_key.pub
 Print the public key:
 
 ```bash
-cat ssh/gitlab_key.pub
+cat ssh/tanisha/gitlab_key.pub
 ```
 
 Copy the complete output. It starts with:
@@ -133,7 +150,7 @@ The GitLab account must already have access to the private repository that the p
 Create or replace:
 
 ```text
-ssh/config
+ssh/tanisha/config
 ```
 
 with:
@@ -142,7 +159,7 @@ with:
 Host gitlab.com
     HostName gitlab.com
     User git
-    IdentityFile /root/.ssh/gitlab_key
+    IdentityFile /root/.ssh/tanisha/gitlab_key
     IdentitiesOnly yes
     StrictHostKeyChecking accept-new
 ```
@@ -150,7 +167,7 @@ Host gitlab.com
 Set its permission:
 
 ```bash
-chmod 600 ssh/config
+chmod 600 ssh/tanisha/config
 ```
 
 ### Self-hosted GitLab
@@ -163,7 +180,7 @@ Example:
 Host uatgitlab.qzz.io
     HostName uatgitlab.qzz.io
     User git
-    IdentityFile /root/.ssh/gitlab_key
+    IdentityFile /root/.ssh/tanisha/gitlab_key
     IdentitiesOnly yes
     StrictHostKeyChecking accept-new
 ```
@@ -188,24 +205,11 @@ services:
       - ./workspaces:/data/workspaces
       - ./permission-admin/data:/data/config
 
-      - ./ssh/gitlab_key:/root/.ssh/gitlab_key:ro
-      - ./ssh/config:/root/.ssh/config:ro
+      - ./ssh/tanisha/gitlab_key:/root/.ssh/tanisha/gitlab_key:ro
+      - ./ssh/tanisha/config:/root/.ssh/tanisha/config:ro
 ```
 
-Only `permission-admin` should receive this key.
 
-Do not mount the key into:
-
-```text
-code-server-harsh
-code-server-ravi
-```
-
-This preserves the project security model: users can edit permitted workspace files, but they cannot directly access private GitLab credentials.
-
-> If the current Compose file mounts `./ssh/admin_config`, either rename `ssh/config` to `ssh/admin_config` or update the mount to use `./ssh/config`. The local filename and Compose source path must match.
-
----
 
 ## 8. Rebuild and restart Permission Admin
 
@@ -230,8 +234,8 @@ Run:
 ```bash
 docker compose exec permission-admin sh -lc '
   ls -la /root/.ssh &&
-  test -f /root/.ssh/gitlab_key &&
-  test -f /root/.ssh/config &&
+  test -f /root/.ssh/tanisha/gitlab_key &&
+  test -f /root/.ssh/tanisha/config &&
   echo "GitLab SSH files are mounted"
 '
 ```

@@ -2,29 +2,96 @@
 
 set -euo pipefail
 
-USERNAME="${USERNAME:-harsh}"
-USER_HOME="/home/${USERNAME}"
-USER_GROUP="$(id -gn "${USERNAME}")"
+# ---------------------------------------------------------
+# Runtime user configuration
+# ---------------------------------------------------------
+USERNAME="${USERNAME:-developer}"
+USER_UID="${USER_UID:-20001}"
+USER_GID="${USER_GID:-${USER_UID}}"
 
 PROJECT_PATH="${PROJECT_PATH:-/workspace}"
 
-PERMISSION_API_URL="${PERMISSION_API_URL:-http://permission-admin:4000}"
-PERMISSION_USER="${PERMISSION_USER:-${USERNAME}}"
-
 CODE_SERVER_PASSWORD="${PASSWORD:-change-this-password}"
+
+PERMISSION_USER="${PERMISSION_USER:-${USERNAME}}"
+PERMISSION_API_URL="${PERMISSION_API_URL:-http://permission-admin:4000}"
+
+USER_HOME="/home/${USERNAME}"
 
 USER_DATA_DIR="${USER_HOME}/.local/share/code-server"
 EXTENSIONS_DIR="${USER_DATA_DIR}/extensions"
 USER_SETTINGS_DIR="${USER_DATA_DIR}/User"
 USER_SETTINGS_FILE="${USER_SETTINGS_DIR}/settings.json"
 
-echo "Preparing code-server container..."
-echo "User:            ${USERNAME}"
-echo "Group:           ${USER_GROUP}"
-echo "Workspace:       ${PROJECT_PATH}"
-echo "Permission API:  ${PERMISSION_API_URL}"
-echo "Permission user: ${PERMISSION_USER}"
+echo "Preparing dynamic code-server user..."
+echo "Username:       ${USERNAME}"
+echo "UID:            ${USER_UID}"
+echo "GID:            ${USER_GID}"
+echo "Workspace:      ${PROJECT_PATH}"
+echo "Permission API: ${PERMISSION_API_URL}"
 
+# ---------------------------------------------------------
+# Validate runtime values
+# ---------------------------------------------------------
+if ! [[ "${USERNAME}" =~ ^[a-z][a-z0-9_-]{2,31}$ ]]; then
+  echo "Invalid username: ${USERNAME}" >&2
+  exit 1
+fi
+
+if ! [[ "${USER_UID}" =~ ^[0-9]+$ ]]; then
+  echo "USER_UID must be numeric." >&2
+  exit 1
+fi
+
+if ! [[ "${USER_GID}" =~ ^[0-9]+$ ]]; then
+  echo "USER_GID must be numeric." >&2
+  exit 1
+fi
+
+# ---------------------------------------------------------
+# Create Linux group
+# ---------------------------------------------------------
+if getent group "${USER_GID}" >/dev/null 2>&1; then
+  USER_GROUP="$(
+    getent group "${USER_GID}" |
+      cut -d: -f1
+  )"
+else
+  USER_GROUP="${USERNAME}"
+
+  groupadd \
+    --gid "${USER_GID}" \
+    "${USER_GROUP}"
+fi
+
+# ---------------------------------------------------------
+# Create Linux user
+# ---------------------------------------------------------
+if id "${USERNAME}" >/dev/null 2>&1; then
+  EXISTING_UID="$(
+    id -u "${USERNAME}"
+  )"
+
+  if [ "${EXISTING_UID}" != "${USER_UID}" ]; then
+    echo \
+      "Existing user ${USERNAME} has UID ${EXISTING_UID}, expected ${USER_UID}." \
+      >&2
+
+    exit 1
+  fi
+else
+  useradd \
+    --uid "${USER_UID}" \
+    --gid "${USER_GID}" \
+    --create-home \
+    --home-dir "${USER_HOME}" \
+    --shell /bin/bash \
+    "${USERNAME}"
+fi
+
+# ---------------------------------------------------------
+# Prepare user directories
+# ---------------------------------------------------------
 mkdir -p \
   "${PROJECT_PATH}" \
   "${USER_HOME}/.ssh" \
@@ -33,33 +100,29 @@ mkdir -p \
   "${EXTENSIONS_DIR}" \
   "${USER_SETTINGS_DIR}"
 
-# ---------------------------------------------------------
-# Give this user ownership of their own workspace.
-#
-# This is required because the permission extension writes:
-#
-# /workspace/.vscode/settings.json
-#
-# In the final multi-user setup, every user must have a
-# separate workspace mount.
-# ---------------------------------------------------------
+# Copy the custom permission extension into the user's
+# private code-server extension directory.
+if [ -d /opt/permission-extension-template ]; then
+  cp -a \
+    /opt/permission-extension-template/. \
+    "${EXTENSIONS_DIR}/"
+fi
+
+# The workspace belongs to this runtime user.
 chown -R \
-  "${USERNAME}:${USER_GROUP}" \
+  "${USER_UID}:${USER_GID}" \
   "${PROJECT_PATH}"
 
 chmod -R \
   u+rwX \
   "${PROJECT_PATH}"
 
-# ---------------------------------------------------------
-# Prepare code-server's home directories.
-#
-# Do not recursively chown .ssh because its files are
-# mounted read-only from the host.
-# ---------------------------------------------------------
+# Do not recursively chown SSH files because individual
+# keys may be mounted read-only.
 chown \
-  "${USERNAME}:${USER_GROUP}" \
+  "${USER_UID}:${USER_GID}" \
   "${USER_HOME}" \
+  "${USER_HOME}/.ssh" \
   "${USER_HOME}/.config" \
   "${USER_HOME}/.config/code-server" \
   "${USER_HOME}/.local" \
@@ -71,15 +134,27 @@ chown \
 chmod 700 \
   "${USER_HOME}/.ssh"
 
+# Apply secure permissions to mounted SSH files when they
+# exist. Read-only mounts may reject chmod, so failures are
+# intentionally ignored.
+for private_key in \
+  "${USER_HOME}/.ssh/id_ed25519" \
+  "${USER_HOME}/.ssh/github_key" \
+  "${USER_HOME}/.ssh/gitlab_key"
+do
+  if [ -f "${private_key}" ]; then
+    chmod 600 "${private_key}" 2>/dev/null || true
+  fi
+done
+
+if [ -f "${USER_HOME}/.ssh/config" ]; then
+  chmod 600 \
+    "${USER_HOME}/.ssh/config" \
+    2>/dev/null || true
+fi
+
 # ---------------------------------------------------------
-# Create user-level code-server settings.
-#
-# The extension reads the Admin API address and username
-# from environment variables first. These settings provide
-# the same values as a fallback.
-#
-# The .vscode folder is hidden from the Explorer so users
-# normally do not see or edit its generated settings file.
+# Create code-server user settings
 # ---------------------------------------------------------
 PERMISSION_API_URL="${PERMISSION_API_URL}" \
 PERMISSION_USER="${PERMISSION_USER}" \
@@ -94,20 +169,20 @@ let settings = {};
 
 try {
   if (fs.existsSync(settingsFile)) {
-    const content =
+    const raw =
       fs.readFileSync(
         settingsFile,
         "utf8"
       ).trim();
 
-    if (content) {
+    if (raw) {
       settings =
-        JSON.parse(content);
+        JSON.parse(raw);
     }
   }
 } catch (error) {
   console.warn(
-    `Unable to read existing code-server settings: ${error.message}`
+    `Unable to read existing settings: ${error.message}`
   );
 
   settings = {};
@@ -128,8 +203,8 @@ settings[
 ] = true;
 
 /*
- * Hide the internal workspace configuration directory
- * from the normal Explorer view.
+ * Hide generated workspace configuration from the normal
+ * code-server Explorer.
  */
 const existingFilesExclude =
   settings["files.exclude"];
@@ -158,15 +233,17 @@ fs.writeFileSync(
 NODE
 
 chown \
-  "${USERNAME}:${USER_GROUP}" \
+  "${USER_UID}:${USER_GID}" \
   "${USER_SETTINGS_FILE}"
 
+# ---------------------------------------------------------
+# Start code-server as the dynamic Linux user
+# ---------------------------------------------------------
 echo "Starting code-server..."
-echo "Code-server internal URL: http://localhost:8081"
+echo "Internal URL: http://localhost:8081"
 
-exec runuser \
-  --user "${USERNAME}" \
-  -- \
+exec gosu \
+  "${USER_UID}:${USER_GID}" \
   env \
     HOME="${USER_HOME}" \
     USER="${USERNAME}" \

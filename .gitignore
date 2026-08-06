@@ -1,59 +1,94 @@
+# ===========================
 # Node dependencies
+# ===========================
+
 node_modules/
 **/node_modules/
 permission-admin/node_modules/
-workspace/**/node_modules/
-permission-admin/data/
 
+# ===========================
+# Runtime data
+# ===========================
+
+permission-admin/data/users.json
+permission-admin/data/permissions/*
+!permission-admin/data/permissions/.gitkeep
+
+# ===========================
+# User workspaces
+# ===========================
+
+workspaces/*
+!workspaces/.gitkeep
+
+# ===========================
 # Environment files
-.env
-.env.*
-!.env.example
+# ===========================
 
+# .env
+# .env.*
+# !.env.example
+
+# ===========================
 # Logs
+# ===========================
+
 *.log
 logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Build folders
+# ===========================
+# Build output
+# ===========================
+
 dist/
 build/
 coverage/
-workspace/**/dist/
-workspace/**/build/
-workspace/**/coverage/
-workspaces/*/.vscode/
+**/dist/
+**/build/
+**/coverage/
 
+# ===========================
 # Editor files
+# ===========================
+
 .vscode/
 .idea/
 
+# ===========================
 # Operating system files
+# ===========================
+
 .DS_Store
 Thumbs.db
 
+# ===========================
 # Temporary files
+# ===========================
+
 *.tmp
 *.temp
 *.swp
 
-# Code-server local data
+# ===========================
+# code-server local data
+# ===========================
+
 .code-server/
 .local/
 .config/
 
-# Optional Docker override
+# ===========================
+# Docker
+# ===========================
+
 docker-compose.override.yml
-ssh/
 
-# Ignore everything inside user workspaces
-workspaces/harsh/*
-workspaces/ravi/*
-workspaces/tanisha/*
+# ===========================
+# SSH Keys
+# ===========================
 
-# Keep workspace placeholder files
-!workspaces/harsh/.gitkeep
-!workspaces/ravi/.gitkeep
-!workspaces/tanisha/.gitkeep
+ssh/*
+!ssh/.gitkeep

@@ -1,84 +1,63 @@
-FROM codercom/code-server:latest
+# ---------------------------------------------------------
+# Stage 1: Package the custom permission extension
+# ---------------------------------------------------------
+FROM node:20-bookworm-slim AS extension-builder
 
-USER root
+WORKDIR /extension-build
 
-ARG USERNAME=harsh
-ARG USER_UID=1001
-ARG USER_GID=1001
-
-# Install Git, Node.js and required tools.
-RUN apt-get update \
-    && apt-get install -y \
-       curl \
-       git \
-       ca-certificates \
-    && curl -fsSL \
-       https://deb.nodesource.com/setup_lts.x \
-       | bash - \
-    && apt-get install -y nodejs \
-    && npm install -g npm@latest \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create the user only if it does not already exist.
-RUN if ! getent group "${USER_GID}" >/dev/null; then \
-      groupadd \
-        --gid "${USER_GID}" \
-        "${USERNAME}"; \
-    fi \
-    && if ! id "${USERNAME}" >/dev/null 2>&1; then \
-      useradd \
-        --uid "${USER_UID}" \
-        --gid "${USER_GID}" \
-        --create-home \
-        --shell /bin/bash \
-        "${USERNAME}"; \
-    fi
-
-# Prepare code-server folders.
-RUN mkdir -p \
-      /workspace \
-      /permission-extension-build \
-      "/home/${USERNAME}/.ssh" \
-      "/home/${USERNAME}/.config/code-server" \
-      "/home/${USERNAME}/.local/share/code-server/User" \
-      "/home/${USERNAME}/.local/share/code-server/extensions" \
-    && chown -R \
-      "${USER_UID}:${USER_GID}" \
-      "/home/${USERNAME}" \
-      /workspace \
-    && chmod 700 \
-      "/home/${USERNAME}/.ssh"
-
-# Package the existing working permission extension.
-WORKDIR /permission-extension-build
-
-COPY permission-extension/package*.json ./
+COPY permission-extension/package.json ./
+COPY permission-extension/package-lock.json* ./
 COPY permission-extension/extension.js ./
 
-RUN npm install \
+RUN if [ -f package-lock.json ]; then \
+      npm ci --no-audit --no-fund; \
+    else \
+      npm install --no-audit --no-fund; \
+    fi \
     && npx @vscode/vsce package \
        --allow-missing-repository \
        --out /permission-manager.vsix
 
-# Install the extension for this user's code-server.
-RUN code-server \
-      --extensions-dir \
-      "/home/${USERNAME}/.local/share/code-server/extensions" \
-      --install-extension \
-      /permission-manager.vsix \
-    && rm -rf \
-      /permission-extension-build \
-      /permission-manager.vsix \
-    && chown -R \
-      "${USER_UID}:${USER_GID}" \
-      "/home/${USERNAME}"
 
-# User-container-only startup script.
+# ---------------------------------------------------------
+# Stage 2: Generic code-server runtime image
+# ---------------------------------------------------------
+FROM codercom/code-server:latest
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates \
+       curl \
+       git \
+       openssh-client \
+       gosu \
+       nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# This image is not tied to Harsh, Ravi or any other user.
+# The actual Linux user is created by entrypoint.sh when
+# the container starts.
+RUN mkdir -p \
+      /workspace \
+      /opt/permission-extension-template \
+      /opt/code-server-template
+
+COPY --from=extension-builder \
+  /permission-manager.vsix \
+  /tmp/permission-manager.vsix
+
+# Install the extension into a template directory.
+# At startup it will be copied into the new user's home.
+RUN code-server \
+      --extensions-dir /opt/permission-extension-template \
+      --install-extension /tmp/permission-manager.vsix \
+    && rm -f /tmp/permission-manager.vsix
+
 COPY user-code-server/entrypoint.sh /entrypoint.sh
 
 RUN chmod 755 /entrypoint.sh
-
-USER root
 
 WORKDIR /workspace
 

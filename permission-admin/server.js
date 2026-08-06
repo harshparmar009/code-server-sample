@@ -16,20 +16,22 @@ const PORT = 4000;
  */
 const WORKSPACES_ROOT = "/workspaces";
 
-const USERS = {
-  harsh: {
-    username: "harsh",
-    label: "Harsh",
-  },
-  ravi: {
-    username: "ravi",
-    label: "Ravi",
-  },
-  tanisha: {
-    username: "tanisha",
-    label: "Tanisha",
-  },
-};
+// const USERS = {
+//   harsh: {
+//     username: "harsh",
+//     label: "Harsh",
+//   },
+//   ravi: {
+//     username: "ravi",
+//     label: "Ravi",
+//   },
+//   tanisha: {
+//     username: "tanisha",
+//     label: "Tanisha",
+//   },
+// };
+
+let USERS = {};
 
 const VALID_PERMISSIONS = new Set([
   "rw",
@@ -67,6 +69,19 @@ const PERMISSIONS_ROOT = path.join(
   DATA_ROOT,
   "permissions"
 );
+
+const USERS_FILE = path.join(
+  DATA_ROOT,
+  "users.json"
+);
+
+const PROVISIONER_URL =
+  process.env.PROVISIONER_URL ||
+  "http://provisioner:5000";
+
+const PROVISIONER_TOKEN =
+  process.env.PROVISIONER_TOKEN ||
+  "";
 
 app.use(express.json());
 
@@ -734,6 +749,244 @@ function applyPermissionToMap({
   return updatedPermissions;
 }
 
+function convertUsersToLookup(users) {
+  const lookup = {};
+
+  for (const user of users) {
+    lookup[user.username] = {
+      ...user,
+
+      /*
+       * Preserve compatibility with the existing UI,
+       * which expects a label field.
+       */
+      label:
+        user.displayName ||
+        user.username,
+    };
+  }
+
+  return lookup;
+}
+
+async function readUsersDocument() {
+  try {
+    const raw =
+      await fs.readFile(
+        USERS_FILE,
+        "utf8"
+      );
+
+    const parsed =
+      JSON.parse(raw);
+
+    const users =
+      Array.isArray(parsed.users)
+        ? parsed.users
+        : [];
+
+    USERS =
+      convertUsersToLookup(users);
+
+    return {
+      users,
+    };
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      const emptyDocument = {
+        users: [],
+      };
+
+      await writeUsersDocument(
+        emptyDocument
+      );
+
+      return emptyDocument;
+    }
+
+    if (
+      error instanceof SyntaxError
+    ) {
+      throw new Error(
+        "users.json contains invalid JSON."
+      );
+    }
+
+    throw error;
+  }
+}
+
+async function writeUsersDocument(
+  document
+) {
+  await fs.mkdir(
+    DATA_ROOT,
+    {
+      recursive: true,
+    }
+  );
+
+  const temporaryFile =
+    `${USERS_FILE}.tmp`;
+
+  await fs.writeFile(
+    temporaryFile,
+    `${JSON.stringify(
+      document,
+      null,
+      2
+    )}\n`,
+    "utf8"
+  );
+
+  await fs.rename(
+    temporaryFile,
+    USERS_FILE
+  );
+
+  USERS =
+    convertUsersToLookup(
+      document.users
+    );
+
+  return document;
+}
+
+function validateNewUsername(
+  username
+) {
+  if (
+    typeof username !== "string" ||
+    !/^[a-z][a-z0-9_-]{2,31}$/.test(
+      username
+    )
+  ) {
+    throw new Error(
+      "Username must start with a lowercase letter and contain only lowercase letters, numbers, underscores or hyphens."
+    );
+  }
+}
+
+function validateDisplayName(
+  displayName
+) {
+  if (
+    typeof displayName !== "string" ||
+    displayName.trim().length < 2 ||
+    displayName.trim().length > 80
+  ) {
+    throw new Error(
+      "Display name must contain between 2 and 80 characters."
+    );
+  }
+}
+
+function validateUserPassword(
+  password
+) {
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    password.length > 200
+  ) {
+    throw new Error(
+      "Password must contain at least 8 characters."
+    );
+  }
+}
+
+function getNextUid(users) {
+  const highestUid =
+    users.reduce(
+      (highest, user) =>
+        Math.max(
+          highest,
+          Number(user.uid) || 1000
+        ),
+      1000
+    );
+
+  return highestUid + 1;
+}
+
+function getNextPort(users) {
+  const highestPort =
+    users.reduce(
+      (highest, user) =>
+        Math.max(
+          highest,
+          Number(user.hostPort) ||
+            8085
+        ),
+      8085
+    );
+
+  return highestPort + 1;
+}
+
+async function callProvisioner({
+  apiPath,
+  method = "GET",
+  body = null,
+}) {
+  if (!PROVISIONER_TOKEN) {
+    throw new Error(
+      "PROVISIONER_TOKEN is not configured."
+    );
+  }
+
+  const response =
+    await fetch(
+      `${PROVISIONER_URL}${apiPath}`,
+      {
+        method,
+
+        headers: {
+          Authorization:
+            `Bearer ${PROVISIONER_TOKEN}`,
+
+          ...(body
+            ? {
+                "Content-Type":
+                  "application/json",
+              }
+            : {}),
+        },
+
+        body:
+          body
+            ? JSON.stringify(body)
+            : undefined,
+      }
+    );
+
+  const text =
+    await response.text();
+
+  let data = null;
+
+  if (text.trim()) {
+    try {
+      data =
+        JSON.parse(text);
+    } catch {
+      data = {
+        message: text,
+      };
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+      data?.message ||
+      `Provisioner returned HTTP ${response.status}.`
+    );
+  }
+
+  return data;
+}
+
 /*
  * Health check.
  */
@@ -756,23 +1009,239 @@ app.get(
 /*
  * Return configured users.
  */
+
 app.get(
   "/api/users",
-  (req, res) => {
-    const users =
-      Object.entries(
-        USERS
-      ).map(
-        ([value, user]) => ({
-          value,
-          label:
-            user.label,
-        })
+  async (req, res) => {
+    try {
+      const document =
+        await readUsersDocument();
+
+      const users =
+        document.users.map(
+          (user) => ({
+            value:
+              user.username,
+
+            label:
+              user.displayName ||
+              user.username,
+
+            username:
+              user.username,
+
+            displayName:
+              user.displayName,
+
+            uid:
+              user.uid,
+
+            gid:
+              user.gid,
+
+            hostPort:
+              user.hostPort,
+
+            containerName:
+              user.containerName,
+
+            workspacePath:
+              user.workspacePath,
+
+            status:
+              user.status,
+
+            managedDynamically:
+              Boolean(
+                user.managedDynamically
+              ),
+          })
+        );
+
+      res.json({
+        users,
+      });
+    } catch (error) {
+      console.error(
+        "Unable to load users:",
+        error
       );
 
-    res.json({
-      users,
-    });
+      res.status(500).json({
+        message:
+          "Unable to load users.",
+        error:
+          error.message,
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/users",
+  async (req, res) => {
+    try {
+      const {
+        username,
+        displayName,
+        password,
+      } = req.body;
+
+      validateNewUsername(
+        username
+      );
+
+      validateDisplayName(
+        displayName
+      );
+
+      validateUserPassword(
+        password
+      );
+
+      const document =
+        await readUsersDocument();
+
+      const existingUser =
+        document.users.find(
+          (user) =>
+            user.username ===
+            username
+        );
+
+      if (existingUser) {
+        return res
+          .status(409)
+          .json({
+            message:
+              "A user with this username already exists.",
+          });
+      }
+
+      const uid =
+        getNextUid(
+          document.users
+        );
+
+      const gid = uid;
+
+      /*
+       * This produces:
+       * 8086, 8087, 8088, 8089...
+       */
+      const hostPort =
+        getNextPort(
+          document.users
+        );
+
+      const provisioned =
+        await callProvisioner({
+          method: "POST",
+
+          apiPath:
+            "/api/users",
+
+          body: {
+            username,
+            displayName:
+              displayName.trim(),
+            password,
+            uid,
+            gid,
+            hostPort,
+          },
+        });
+
+      const provisionedUser =
+        provisioned.user;
+
+      const userRecord = {
+        username,
+
+        displayName:
+          displayName.trim(),
+
+        uid,
+        gid,
+        hostPort,
+
+        containerName:
+          provisionedUser
+            .containerName,
+
+        containerId:
+          provisionedUser
+            .containerId,
+
+        workspacePath:
+          `/workspaces/${username}`,
+
+        hostWorkspacePath:
+          provisionedUser
+            .hostWorkspacePath,
+
+        url:
+          provisionedUser.url,
+
+        status:
+          provisionedUser.status ||
+          "running",
+
+        managedDynamically:
+          true,
+
+        createdAt:
+          provisionedUser.createdAt ||
+          new Date().toISOString(),
+      };
+
+      document.users.push(
+        userRecord
+      );
+
+      await writeUsersDocument(
+        document
+      );
+
+      res.status(201).json({
+        message:
+          "User created successfully.",
+
+        user:
+          userRecord,
+      });
+    } catch (error) {
+      console.error(
+        "User creation failed:",
+        error
+      );
+
+      const message =
+        error instanceof Error
+          ? error.message
+          : String(error);
+
+      const statusCode =
+        message.includes(
+          "already exists"
+        )
+          ? 409
+          : message.includes(
+                "must"
+              ) ||
+              message.includes(
+                "Invalid"
+              )
+            ? 400
+            : 500;
+
+      res.status(statusCode).json({
+        message:
+          "User creation failed.",
+        error:
+          message,
+      });
+    }
   }
 );
 
@@ -1171,7 +1640,9 @@ app.listen(
         recursive: true,
       }
     );
-
+    
+    await readUsersDocument();
+    
     console.log(
       `Permission Admin UI running on port ${PORT}`
     );

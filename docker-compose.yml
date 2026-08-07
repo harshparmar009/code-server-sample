@@ -30,7 +30,7 @@ services:
 
       # Admin can inspect all user workspaces,
       # but cannot modify source files.
-      - ./workspaces:/workspaces:ro
+      - user-workspaces:/workspaces:ro
     
     depends_on:
       provisioner:
@@ -56,13 +56,13 @@ services:
 
       # Docker needs the actual host path when it creates
       # a bind mount for a dynamic user container.
-      HOST_WORKSPACES_ROOT: ${PWD}/workspaces
 
       DOCKER_SOCKET: /var/run/docker.sock
       PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
 
       USER_IMAGE: code-server-v5-user-base:latest
       USER_NETWORK: code-server-v5-permission-network
+      USER_WORKSPACES_VOLUME: code-server-v5-user-workspaces
 
       PERMISSION_API_URL: http://permission-admin:4000
 
@@ -71,7 +71,7 @@ services:
 
     volumes:
       # Provisioner creates and manages user workspaces.
-      - ./workspaces:/workspaces
+      - user-workspaces:/workspaces
 
       # Powerful Docker Engine access.
       # Never mount this into user containers.
@@ -92,7 +92,11 @@ services:
 
     profiles:
       - build
-      
+
+volumes:
+  user-workspaces:
+    name: code-server-v5-user-workspaces
+
 networks:
   permission-network:
     name: code-server-v5-permission-network

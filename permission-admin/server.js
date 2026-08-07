@@ -1176,10 +1176,6 @@ app.post(
         workspacePath:
           `/workspaces/${username}`,
 
-        hostWorkspacePath:
-          provisionedUser
-            .hostWorkspacePath,
-
         url:
           provisionedUser.url,
 

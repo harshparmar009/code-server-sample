@@ -13,10 +13,10 @@ const WORKSPACES_ROOT =
   process.env.WORKSPACES_ROOT ||
   "/workspaces";
 
-const HOST_WORKSPACES_ROOT =
-  process.env.HOST_WORKSPACES_ROOT ||
-  "";
-
+const USER_WORKSPACES_VOLUME =
+  process.env.USER_WORKSPACES_VOLUME ||
+  "code-server-v5-user-workspaces";
+  
 const PROVISIONER_TOKEN =
   process.env.PROVISIONER_TOKEN ||
   "";
@@ -27,11 +27,11 @@ const DOCKER_SOCKET =
 
 const USER_IMAGE =
   process.env.USER_IMAGE ||
-  "code-server-v4-user-base:latest";
+  "code-server-v5-user-base:latest";
 
 const USER_NETWORK =
   process.env.USER_NETWORK ||
-  "code-server-v4-permission-network";
+  "code-server-v5-permission-network";
 
 const PERMISSION_API_URL =
   process.env.PERMISSION_API_URL ||
@@ -191,41 +191,6 @@ function getSafeWorkspacePath(username) {
   return workspacePath;
 }
 
-function getSafeHostWorkspacePath(
-  username
-) {
-  validateUsername(username);
-
-  if (!HOST_WORKSPACES_ROOT) {
-    throw new Error(
-      "HOST_WORKSPACES_ROOT is not configured."
-    );
-  }
-
-  const hostRoot =
-    path.resolve(
-      HOST_WORKSPACES_ROOT
-    );
-
-  const hostWorkspace =
-    path.resolve(
-      HOST_WORKSPACES_ROOT,
-      username
-    );
-
-  if (
-    hostWorkspace === hostRoot ||
-    !hostWorkspace.startsWith(
-      `${hostRoot}${path.sep}`
-    )
-  ) {
-    throw new Error(
-      "Invalid host workspace path."
-    );
-  }
-
-  return hostWorkspace;
-}
 
 async function pathExists(targetPath) {
   try {
@@ -541,10 +506,6 @@ async function createWorkspace({
 
   return {
     workspacePath,
-    hostWorkspacePath:
-      getSafeHostWorkspacePath(
-        username
-      ),
   };
 }
 
@@ -576,7 +537,6 @@ async function createUserContainer({
   uid,
   gid,
   hostPort,
-  hostWorkspacePath,
 }) {
   const containerName =
     getContainerName(
@@ -604,7 +564,7 @@ async function createUserContainer({
 
     Labels: {
       "code-server.platform":
-        "v4",
+        "v5",
 
       "code-server.managed":
         "true",
@@ -614,8 +574,20 @@ async function createUserContainer({
     },
 
     HostConfig: {
-      Binds: [
-        `${hostWorkspacePath}:/workspace`,
+      Mounts: [
+        {
+          Type: "volume",
+          Source:
+            USER_WORKSPACES_VOLUME,
+
+          Target:
+            "/workspace",
+
+          VolumeOptions: {
+            Subpath:
+              username,
+          },
+        },
       ],
 
       PortBindings: {
@@ -703,8 +675,8 @@ app.get(
       port: PORT,
       workspacesRoot:
         WORKSPACES_ROOT,
-      hostWorkspacesRoot:
-        HOST_WORKSPACES_ROOT,
+      userWorkspacesVolume:
+        USER_WORKSPACES_VOLUME,
       dockerSocket:
         DOCKER_SOCKET,
       dockerSocketExists,
@@ -914,8 +886,6 @@ app.post(
           gid: numericGid,
           hostPort:
             numericHostPort,
-          hostWorkspacePath:
-            workspace.hostWorkspacePath,
         });  
 
       res.status(201).json({
@@ -934,10 +904,6 @@ app.post(
 
           workspacePath:
             workspace.workspacePath,
-
-          hostWorkspacePath:
-            workspace
-              .hostWorkspacePath,
 
           containerId:
             container.containerId,
@@ -1012,7 +978,7 @@ app.listen(
     );
 
     console.log(
-      `Host workspaces root: ${HOST_WORKSPACES_ROOT}`
+      `User workspaces volume: ${USER_WORKSPACES_VOLUME}`
     );
 
     console.log(

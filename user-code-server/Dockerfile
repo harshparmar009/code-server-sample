@@ -6,14 +6,9 @@ FROM node:20-bookworm-slim AS extension-builder
 WORKDIR /extension-build
 
 COPY permission-extension/package.json ./
-COPY permission-extension/package-lock.json* ./
 COPY permission-extension/extension.js ./
 
-RUN if [ -f package-lock.json ]; then \
-      npm ci --no-audit --no-fund; \
-    else \
-      npm install --no-audit --no-fund; \
-    fi \
+RUN npm install --no-audit --no-fund \
     && npx @vscode/vsce package \
        --allow-missing-repository \
        --out /permission-manager.vsix
@@ -37,11 +32,8 @@ RUN apt-get update \
        npm \
     && node --version \
     && npm --version \
-    && rm -rf /var/lib/apt/lists/*    
+    && rm -rf /var/lib/apt/lists/*
 
-# This image is not tied to Harsh, Ravi or any other user.
-# The actual Linux user is created by entrypoint.sh when
-# the container starts.
 RUN mkdir -p \
       /workspace \
       /opt/permission-extension-template \
@@ -51,8 +43,6 @@ COPY --from=extension-builder \
   /permission-manager.vsix \
   /tmp/permission-manager.vsix
 
-# Install the extension into a template directory.
-# At startup it will be copied into the new user's home.
 RUN code-server \
       --extensions-dir /opt/permission-extension-template \
       --install-extension /tmp/permission-manager.vsix \

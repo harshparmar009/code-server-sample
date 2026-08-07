@@ -28,7 +28,7 @@ docker compose up -d \
   provisioner \
   permission-admin
 
-  or
+  or .
 
 docker compose up -d --build provisioner permission-admin  
 

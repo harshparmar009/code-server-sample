@@ -2,7 +2,7 @@
 
 ## IMPORTANT COMMAND AFTER CLONE
 
-AFTER CLONE this
+AFTER CLONE this.
 
 --
 cd your-repo

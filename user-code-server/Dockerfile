@@ -6,18 +6,12 @@ FROM node:20-bookworm-slim AS extension-builder
 WORKDIR /extension-build
 
 COPY permission-extension/package.json ./
-COPY permission-extension/package-lock.json* ./
 COPY permission-extension/extension.js ./
 
-RUN if [ -f package-lock.json ]; then \
-      npm ci --no-audit --no-fund; \
-    else \
-      npm install --no-audit --no-fund; \
-    fi \
+RUN npm install --no-audit --no-fund \
     && npx @vscode/vsce package \
        --allow-missing-repository \
        --out /permission-manager.vsix
-
 
 # ---------------------------------------------------------
 # Stage 2: Generic code-server runtime image

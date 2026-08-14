@@ -46,7 +46,7 @@ const repositorySelect =
     const createUserForm =
       document.getElementById(
         "createUserForm"
-      );
+      ); 
 
     const newDisplayNameInput =
       document.getElementById(
@@ -79,6 +79,41 @@ const repositorySelect =
       document.getElementById(
         "createdUserResult"
       );
+
+    const upgradeTarget =
+      document.getElementById(
+        "upgradeTarget"
+      );
+
+    const upgradeUserList =
+      document.getElementById(
+        "upgradeUserList"
+      );
+
+    const upgradeMessage =
+      document.getElementById(
+        "upgradeMessage"
+      );
+
+    const selectAllUpgradeUsers =
+      document.getElementById(
+        "selectAllUpgradeUsers"
+      );
+
+    const upgradeSelectedButton =
+      document.getElementById(
+        "upgradeSelectedButton"
+      );
+
+    const upgradeAllButton =
+      document.getElementById(
+        "upgradeAllButton"
+      );
+
+    const refreshUpgradeStatus =
+      document.getElementById(
+        "refreshUpgradeStatus"
+      );  
     
     togglePasswordButton.addEventListener(
         "click",
@@ -121,6 +156,31 @@ const repositorySelect =
       createUserMessage.textContent = text;
       createUserMessage.className = type;
     }
+
+    function getImageVersion(image) {
+      if (!image) {
+        return "unknown";
+      }
+
+      const parts =
+        String(image).split(":");
+
+      return parts.length > 1
+        ? parts.at(-1)
+        : image;
+    }
+
+    function showUpgradeMessage(
+      text,
+      type = ""
+    ) {
+      upgradeMessage.textContent =
+        text;
+
+      upgradeMessage.className =
+        `upgrade-message ${type}`;
+    }
+
 
     function escapeHtml(value) {
       return String(value)
@@ -445,6 +505,234 @@ const repositorySelect =
       usernameSelect.disabled = false;
       return users;
     }
+
+    function getSelectedUpgradeUsers() {
+        return [
+          ...document.querySelectorAll(
+            ".upgrade-user-checkbox:checked"
+          ),
+        ].map(
+          (checkbox) =>
+            checkbox.value
+        );
+      }
+
+
+      function updateUpgradeSelectionState() {
+        const selectable =
+          [
+            ...document.querySelectorAll(
+              ".upgrade-user-checkbox:not(:disabled)"
+            ),
+          ];
+
+        const selected =
+          getSelectedUpgradeUsers();
+
+        upgradeSelectedButton.disabled =
+          selected.length === 0;
+
+        selectAllUpgradeUsers.checked =
+          selectable.length > 0 &&
+          selected.length ===
+            selectable.length;
+      }
+
+
+      function renderUpgradeUsers(users) {
+        if (
+          !Array.isArray(users) ||
+          users.length === 0
+        ) {
+          upgradeUserList.innerHTML = `
+            <div class="empty-state">
+              No managed users found.
+            </div>
+          `;
+
+          selectAllUpgradeUsers.checked =
+            false;
+
+          selectAllUpgradeUsers.disabled =
+            true;
+
+          upgradeSelectedButton.disabled =
+            true;
+
+          return;
+        }
+
+        upgradeUserList.innerHTML =
+          users
+            .map((user) => {
+              const currentVersion =
+                getImageVersion(
+                  user.currentImage
+                );
+
+              const targetVersion =
+                getImageVersion(
+                  user.targetImage
+                );
+
+              const statusClass =
+                user.upToDate
+                  ? "up-to-date"
+                  : "update-available";
+
+              const statusText =
+                user.upToDate
+                  ? "Up to date"
+                  : "Update available";
+
+              return `
+                <div
+                  class="upgrade-user-row"
+                  data-username="${escapeHtml(
+                    user.username
+                  )}"
+                >
+                  <div class="upgrade-user-select">
+                    <input
+                      type="checkbox"
+                      class="upgrade-user-checkbox"
+                      value="${escapeHtml(
+                        user.username
+                      )}"
+                      ${
+                        user.upToDate
+                          ? "disabled"
+                          : ""
+                      }
+                    />
+                  </div>
+
+                  <div class="upgrade-user-info">
+                    <strong>
+                      ${escapeHtml(
+                        user.username
+                      )}
+                    </strong>
+
+                    <span class="upgrade-container-name">
+                      ${escapeHtml(
+                        user.containerName
+                      )}
+                    </span>
+                  </div>
+
+                  <div class="upgrade-version">
+                    <span class="version-label">
+                      Current
+                    </span>
+
+                    <code>
+                      ${escapeHtml(
+                        currentVersion
+                      )}
+                    </code>
+                  </div>
+
+                  <div class="upgrade-arrow">
+                    →
+                  </div>
+
+                  <div class="upgrade-version">
+                    <span class="version-label">
+                      Target
+                    </span>
+
+                    <code>
+                      ${escapeHtml(
+                        targetVersion
+                      )}
+                    </code>
+                  </div>
+
+                  <div
+                    class="upgrade-status ${statusClass}"
+                  >
+                    ${statusText}
+                  </div>
+
+                  <button
+                    type="button"
+                    class="single-upgrade-button"
+                    data-upgrade-user="${escapeHtml(
+                      user.username
+                    )}"
+                    ${
+                      user.upToDate
+                        ? "disabled"
+                        : ""
+                    }
+                  >
+                    ${
+                      user.upToDate
+                        ? "Current"
+                        : "Upgrade"
+                    }
+                  </button>
+                </div>
+              `;
+            })
+            .join("");
+
+        selectAllUpgradeUsers.disabled =
+          !users.some(
+            (user) =>
+              !user.upToDate
+          );
+
+        updateUpgradeSelectionState();
+      }
+
+
+      async function loadUpgradeStatus() {
+        upgradeUserList.innerHTML = `
+          <div class="loading-state">
+            Loading user versions...
+          </div>
+        `;
+
+        showUpgradeMessage(
+          "Reading container versions...",
+          "loading"
+        );
+
+        const response =
+          await fetch(
+            "/api/users/upgrade-status"
+          );
+
+        const data =
+          await getJsonResponse(
+            response
+          );
+
+        if (!response.ok) {
+          throw new Error(
+            data.error ||
+            data.message ||
+            "Unable to load upgrade status."
+          );
+        }
+
+        upgradeTarget.textContent =
+          `Current target image: ${
+            data.targetImage
+          }`;
+
+        renderUpgradeUsers(
+          data.users || []
+        );
+
+        showUpgradeMessage(
+          "Container versions loaded.",
+          "success"
+        );
+      }
+
 
     async function loadRepositories() {
       setControlsDisabled(true);
@@ -786,6 +1074,98 @@ const repositorySelect =
       return data.user;
     }
 
+    async function upgradeSingleUser(
+      username
+    ) {
+      const response =
+        await fetch(
+          `/api/users/${encodeURIComponent(
+            username
+          )}/upgrade`,
+          {
+            method: "POST",
+          }
+        );
+
+      const data =
+        await getJsonResponse(
+          response
+        );
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+          data.message ||
+          "User upgrade failed."
+        );
+      }
+
+      return data;
+    }
+
+
+    async function upgradeSelectedUsers(
+      users
+    ) {
+      const response =
+        await fetch(
+          "/api/users/upgrade-selected",
+          {
+            method: "POST",
+
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
+
+            body: JSON.stringify({
+              users,
+            }),
+          }
+        );
+
+      const data =
+        await getJsonResponse(
+          response
+        );
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+          data.message ||
+          "Selected user upgrade failed."
+        );
+      }
+
+      return data;
+    }
+
+
+    async function upgradeAllUsers() {
+      const response =
+        await fetch(
+          "/api/users/upgrade-all",
+          {
+            method: "POST",
+          }
+        );
+
+      const data =
+        await getJsonResponse(
+          response
+        );
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+          data.message ||
+          "Upgrade all failed."
+        );
+      }
+
+      return data;
+    }
+
     function renderCreatedUser(user) {
       createdUserResult.hidden = false;
       createdUserResult.innerHTML = `
@@ -897,6 +1277,207 @@ const repositorySelect =
       }
     );
 
+    upgradeUserList.addEventListener(
+      "change",
+      (event) => {
+        if (
+          event.target.matches(
+            ".upgrade-user-checkbox"
+          )
+        ) {
+          updateUpgradeSelectionState();
+        }
+      }
+    );
+
+
+    selectAllUpgradeUsers.addEventListener(
+      "change",
+      () => {
+        const checkboxes =
+          document.querySelectorAll(
+            ".upgrade-user-checkbox:not(:disabled)"
+          );
+
+        for (
+          const checkbox of checkboxes
+        ) {
+          checkbox.checked =
+            selectAllUpgradeUsers.checked;
+        }
+
+        updateUpgradeSelectionState();
+      }
+    );
+
+
+    upgradeUserList.addEventListener(
+      "click",
+      async (event) => {
+        const button =
+          event.target.closest(
+            "[data-upgrade-user]"
+          );
+
+        if (!button) {
+          return;
+        }
+
+        const username =
+          button.dataset.upgradeUser;
+
+        if (!username) {
+          return;
+        }
+
+        button.disabled = true;
+
+        showUpgradeMessage(
+          `Upgrading ${username}...`,
+          "loading"
+        );
+
+        try {
+          await upgradeSingleUser(
+            username
+          );
+
+          await loadUpgradeStatus();
+        } catch (error) {
+          showUpgradeMessage(
+            error.message,
+            "error"
+          );
+
+          button.disabled = false;
+        }
+      }
+    );
+
+
+    upgradeSelectedButton.addEventListener(
+      "click",
+      async () => {
+        const users =
+          getSelectedUpgradeUsers();
+
+        if (!users.length) {
+          return;
+        }
+
+        upgradeSelectedButton.disabled =
+          true;
+
+        upgradeAllButton.disabled =
+          true;
+
+        showUpgradeMessage(
+          `Upgrading ${users.length} selected user(s)...`,
+          "loading"
+        );
+
+        try {
+          const result =
+            await upgradeSelectedUsers(
+              users
+            );
+
+          const summary =
+            result.summary || {};
+
+          await loadUpgradeStatus();
+
+          showUpgradeMessage(
+            `Upgrade completed. Upgraded: ${
+              summary.upgraded || 0
+            }, already current: ${
+              summary.alreadyCurrent || 0
+            }, failed: ${
+              summary.failed || 0
+            }.`,
+            summary.failed
+              ? "error"
+              : "success"
+          );
+        } catch (error) {
+          showUpgradeMessage(
+            error.message,
+            "error"
+          );
+        } finally {
+          upgradeAllButton.disabled =
+            false;
+
+          updateUpgradeSelectionState();
+        }
+      }
+    );
+
+
+    upgradeAllButton.addEventListener(
+      "click",
+      async () => {
+        upgradeSelectedButton.disabled =
+          true;
+
+        upgradeAllButton.disabled =
+          true;
+
+        showUpgradeMessage(
+          "Upgrading all outdated users...",
+          "loading"
+        );
+
+        try {
+          const result =
+            await upgradeAllUsers();
+
+          const summary =
+            result.summary || {};
+
+          await loadUpgradeStatus();
+
+          showUpgradeMessage(
+            `Upgrade completed. Upgraded: ${
+              summary.upgraded || 0
+            }, already current: ${
+              summary.alreadyCurrent || 0
+            }, failed: ${
+              summary.failed || 0
+            }.`,
+            summary.failed
+              ? "error"
+              : "success"
+          );
+        } catch (error) {
+          showUpgradeMessage(
+            error.message,
+            "error"
+          );
+        } finally {
+          upgradeAllButton.disabled =
+            false;
+
+          updateUpgradeSelectionState();
+        }
+      }
+    );
+
+
+    refreshUpgradeStatus.addEventListener(
+      "click",
+      async () => {
+        try {
+          await loadUpgradeStatus();
+        } catch (error) {
+          showUpgradeMessage(
+            error.message,
+            "error"
+          );
+        }
+      }
+    );
+
     permissionList.addEventListener(
       "change",
       async (event) => {
@@ -1000,6 +1581,7 @@ const repositorySelect =
   try {
     await loadUsers();
     await loadRepositories();
+    await loadUpgradeStatus();
   } catch (error) {
     showMessage(
       error.message,

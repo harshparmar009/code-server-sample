@@ -16,9 +16,12 @@ RUN npm install --no-audit --no-fund \
 # ---------------------------------------------------------
 # Stage 2: Generic code-server runtime image
 # ---------------------------------------------------------
-FROM codercom/code-server:latest
+FROM codercom/code-server:4.132.0
 
 USER root
+
+ARG PLATFORM_VERSION=1.0.3
+ENV PLATFORM_VERSION=${PLATFORM_VERSION}
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -29,8 +32,10 @@ RUN apt-get update \
        gosu \
        nodejs \
        npm \
+       jq \
     && node --version \
     && npm --version \
+    && jq --version \
     && rm -rf /var/lib/apt/lists/*    
 
 # This image is not tied to Harsh, Ravi or any other user.

@@ -987,6 +987,8 @@ async function callProvisioner({
   return data;
 }
 
+
+
 /*
  * Health check.
  */
@@ -1240,6 +1242,189 @@ app.post(
     }
   }
 );
+
+
+app.post(
+  "/api/users/:username/upgrade",
+  async (req, res) => {
+    try {
+      const username =
+        String(
+          req.params.username || ""
+        ).trim();
+
+      validateNewUsername(username);
+
+      const document =
+        await readUsersDocument();
+
+      const userExists =
+        document.users.some(
+          (user) =>
+            user.username === username
+        );
+
+      if (!userExists) {
+        return res.status(404).json({
+          message:
+            "User does not exist.",
+        });
+      }
+
+      const result =
+        await callProvisioner({
+          method: "POST",
+
+          apiPath:
+            `/api/users/${encodeURIComponent(
+              username
+            )}/upgrade`,
+        });
+
+      res.json(result);
+    } catch (error) {
+      console.error(
+        "Unable to upgrade user:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to upgrade user.",
+
+        error:
+          error.message,
+      });
+    }
+  }
+);
+
+
+app.post(
+  "/api/users/upgrade-selected",
+  async (req, res) => {
+    try {
+      const users =
+        req.body?.users;
+
+      if (
+        !Array.isArray(users) ||
+        users.length === 0
+      ) {
+        return res.status(400).json({
+          message:
+            "Select at least one user.",
+        });
+      }
+
+      if (users.length > 100) {
+        return res.status(400).json({
+          message:
+            "A maximum of 100 users can be upgraded at once.",
+        });
+      }
+
+      const document =
+        await readUsersDocument();
+
+      const existingUsernames =
+        new Set(
+          document.users.map(
+            (user) =>
+              user.username
+          )
+        );
+
+      const cleanUsers = [
+        ...new Set(
+          users.map(
+            (username) =>
+              String(username).trim()
+          )
+        ),
+      ];
+
+      for (
+        const username of cleanUsers
+      ) {
+        validateNewUsername(
+          username
+        );
+
+        if (
+          !existingUsernames.has(
+            username
+          )
+        ) {
+          return res.status(400).json({
+            message:
+              `Unknown user: ${username}`,
+          });
+        }
+      }
+
+      const result =
+        await callProvisioner({
+          method: "POST",
+
+          apiPath:
+            "/api/users/upgrade-selected",
+
+          body: {
+            users:
+              cleanUsers,
+          },
+        });
+
+      res.json(result);
+    } catch (error) {
+      console.error(
+        "Unable to upgrade selected users:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to upgrade selected users.",
+
+        error:
+          error.message,
+      });
+    }
+  }
+);
+
+
+app.post(
+  "/api/users/upgrade-all",
+  async (req, res) => {
+    try {
+      const result =
+        await callProvisioner({
+          method: "POST",
+
+          apiPath:
+            "/api/users/upgrade-all",
+        });
+
+      res.json(result);
+    } catch (error) {
+      console.error(
+        "Unable to upgrade all users:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to upgrade all users.",
+
+        error:
+          error.message,
+      });
+    }
+  }
+);
+
 
 /*
  * Return all Git repositories inside /workspace.
@@ -1622,6 +1807,36 @@ app.post(
           error:
             error.message,
         });
+    }
+  }
+);
+
+app.get(
+  "/api/users/upgrade-status",
+  async (req, res) => {
+    try {
+      const result =
+        await callProvisioner({
+          apiPath:
+            "/api/users/upgrade-status",
+        });
+
+      res.json(result);
+    } catch (error) {
+      console.error(
+        "Unable to load user upgrade status:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to load user upgrade status.",
+
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      });
     }
   }
 );

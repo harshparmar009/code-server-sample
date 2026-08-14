@@ -60,7 +60,7 @@ services:
       DOCKER_SOCKET: /var/run/docker.sock
       PROVISIONER_TOKEN: ${PROVISIONER_TOKEN}
 
-      USER_IMAGE: code-server-v5-user-base:latest
+      USER_IMAGE: code-server-v5-user-base:1.0.3
       USER_NETWORK: code-server-v5-permission-network
       USER_WORKSPACES_VOLUME: code-server-v5-user-workspaces
 
@@ -87,8 +87,10 @@ services:
     build:
       context: .
       dockerfile: user-code-server/Dockerfile
+      args:
+        PLATFORM_VERSION: "1.0.3"
 
-    image: code-server-v5-user-base:latest
+    image: code-server-v5-user-base:1.0.3
 
     profiles:
       - build

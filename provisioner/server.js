@@ -27,7 +27,7 @@ const DOCKER_SOCKET =
 
 const USER_IMAGE =
   process.env.USER_IMAGE ||
-  "code-server-v5-user-base:latest";
+  "code-server-v5-user-base:1.0.3";
 
 const USER_NETWORK =
   process.env.USER_NETWORK ||
@@ -365,6 +365,103 @@ async function dockerContainerExists(
   return true;
 }
 
+async function inspectDockerContainer(
+  containerName
+) {
+  const encodedName =
+    encodeURIComponent(
+      containerName
+    );
+
+  const response =
+    await requestDockerApi({
+      apiPath:
+        `/containers/${encodedName}/json`,
+    });
+
+  if (response.statusCode === 404) {
+    throw new Error(
+      `Container "${containerName}" does not exist.`
+    );
+  }
+
+  if (response.statusCode !== 200) {
+    throw new Error(
+      `Unable to inspect container "${containerName}".`
+    );
+  }
+
+  return response.data;
+}
+
+async function stopDockerContainer(
+  containerName
+) {
+  const encodedName =
+    encodeURIComponent(
+      containerName
+    );
+
+  const response =
+    await requestDockerApi({
+      method: "POST",
+
+      apiPath:
+        `/containers/${encodedName}/stop?t=10`,
+    });
+
+  if (
+    response.statusCode !== 204 &&
+    response.statusCode !== 304
+  ) {
+    throw new Error(
+      `Unable to stop container "${containerName}".`
+    );
+  }
+}
+
+async function removeDockerContainer(
+  containerName
+) {
+  const encodedName =
+    encodeURIComponent(
+      containerName
+    );
+
+  await ensureDockerRequest({
+    method: "DELETE",
+
+    apiPath:
+      `/containers/${encodedName}?force=true`,
+
+    validStatusCodes: [
+      204,
+    ],
+  });
+}
+
+function getEnvironmentValue(
+  environment,
+  key
+) {
+  if (!Array.isArray(environment)) {
+    return null;
+  }
+
+  const prefix = `${key}=`;
+
+  const entry =
+    environment.find(
+      (value) =>
+        typeof value === "string" &&
+        value.startsWith(prefix)
+    );
+
+  return entry
+    ? entry.slice(prefix.length)
+    : null;
+}
+
 async function ensureUserImageExists() {
   const encodedImage =
     encodeURIComponent(
@@ -531,12 +628,14 @@ async function removeWorkspaceIfEmpty(
   }
 }
 
+
 async function createUserContainer({
   username,
   password,
   uid,
   gid,
   hostPort,
+  image = USER_IMAGE,
 }) {
   const containerName =
     getContainerName(
@@ -544,7 +643,7 @@ async function createUserContainer({
     );
 
   const containerConfiguration = {
-    Image: USER_IMAGE,
+    Image: image,
 
     Hostname: username,
 
@@ -658,6 +757,228 @@ async function createUserContainer({
     containerId,
     containerName,
   };
+}
+
+async function upgradeUserContainer(
+  username
+) {
+  validateUsername(username);
+
+  const containerName =
+    getContainerName(
+      username
+    );
+
+  /*
+   * Make sure target image exists BEFORE
+   * touching the user's current container.
+   */
+  await ensureUserImageExists();
+
+  const oldContainer =
+    await inspectDockerContainer(
+      containerName
+    );
+
+  const oldImage =
+    oldContainer.Config?.Image;
+
+  const environment =
+    oldContainer.Config?.Env || [];
+
+  const storedUsername =
+    getEnvironmentValue(
+      environment,
+      "USERNAME"
+    );
+
+  const password =
+    getEnvironmentValue(
+      environment,
+      "PASSWORD"
+    );
+
+  const uid =
+    Number(
+      getEnvironmentValue(
+        environment,
+        "USER_UID"
+      )
+    );
+
+  const gid =
+    Number(
+      getEnvironmentValue(
+        environment,
+        "USER_GID"
+      )
+    );
+
+  if (
+    storedUsername !== username
+  ) {
+    throw new Error(
+      "Container username does not match requested username."
+    );
+  }
+
+  validatePassword(password);
+
+  const numericUid =
+    validateNumericId(
+      uid,
+      "UID"
+    );
+
+  const numericGid =
+    validateNumericId(
+      gid,
+      "GID"
+    );
+
+  /*
+   * Preserve user's current IDE host port.
+   */
+  const binding =
+    oldContainer
+      .HostConfig
+      ?.PortBindings
+      ?.["8081/tcp"]
+      ?.[0];
+
+  const numericHostPort =
+    validateHostPort(
+      Number(
+        binding?.HostPort
+      )
+    );
+
+  /*
+   * User already has target image.
+   */
+  if (oldImage === USER_IMAGE) {
+    return {
+      username,
+
+      containerName,
+
+      previousImage:
+        oldImage,
+
+      currentImage:
+        oldImage,
+
+      hostPort:
+        numericHostPort,
+
+      upgraded:
+        false,
+
+      status:
+        "up-to-date",
+    };
+  }
+
+  console.log(
+    `Upgrading ${containerName}: ${oldImage} -> ${USER_IMAGE}`
+  );
+
+  /*
+   * IMPORTANT:
+   * We remove the container only.
+   *
+   * /workspaces/<username> remains
+   * inside the Docker named volume.
+   */
+  await stopDockerContainer(
+    containerName
+  );
+
+  await removeDockerContainer(
+    containerName
+  );
+
+  try {
+    const newContainer =
+      await createUserContainer({
+        username,
+        password,
+
+        uid:
+          numericUid,
+
+        gid:
+          numericGid,
+
+        hostPort:
+          numericHostPort,
+
+        image:
+          USER_IMAGE,
+      });
+
+    return {
+      username,
+
+      containerName:
+        newContainer
+          .containerName,
+
+      containerId:
+        newContainer
+          .containerId,
+
+      previousImage:
+        oldImage,
+
+      currentImage:
+        USER_IMAGE,
+
+      hostPort:
+        numericHostPort,
+
+      upgraded:
+        true,
+
+      status:
+        "upgraded",
+    };
+  } catch (upgradeError) {
+    console.error(
+      `Upgrade failed for ${username}. Attempting rollback.`,
+      upgradeError
+    );
+
+    /*
+     * Try to restore old image.
+     */
+    try {
+      await createUserContainer({
+        username,
+        password,
+
+        uid:
+          numericUid,
+
+        gid:
+          numericGid,
+
+        hostPort:
+          numericHostPort,
+
+        image:
+          oldImage,
+      });
+    } catch (rollbackError) {
+      throw new Error(
+        `Upgrade failed and rollback also failed for ${username}. Upgrade error: ${upgradeError.message}. Rollback error: ${rollbackError.message}`
+      );
+    }
+
+    throw new Error(
+      `Upgrade failed for ${username}. User was rolled back to ${oldImage}. Original error: ${upgradeError.message}`
+    );
+  }
 }
 
 app.get(
@@ -960,6 +1281,468 @@ app.post(
           "Dynamic user creation failed.",
         error:
           message,
+      });
+    }
+  }
+);
+
+
+//Helper
+async function getManagedUsernames() {
+  const containers =
+    await listDockerContainers();
+
+  const usernames =
+    containers
+      .filter(
+        (container) =>
+          container.Labels?.[
+            "code-server.managed"
+          ] === "true" &&
+          container.Labels?.[
+            "code-server.platform"
+          ] === "v5"
+      )
+      .map(
+        (container) =>
+          container.Labels?.[
+            "code-server.username"
+          ]
+      )
+      .filter(
+        (username) =>
+          typeof username ===
+            "string" &&
+          username.length > 0
+      );
+
+  return [
+    ...new Set(usernames),
+  ].sort();
+}
+
+async function getManagedUserStatus() {
+  const containers =
+    await listDockerContainers();
+
+  const users = [];
+
+  for (const container of containers) {
+    const managed =
+      container.Labels?.[
+        "code-server.managed"
+      ] === "true";
+
+    const platform =
+      container.Labels?.[
+        "code-server.platform"
+      ];
+
+    if (
+      !managed ||
+      platform !== "v5"
+    ) {
+      continue;
+    }
+
+    const username =
+      container.Labels?.[
+        "code-server.username"
+      ];
+
+    if (!username) {
+      continue;
+    }
+
+    const containerName =
+      container.Names?.[0]
+        ?.replace(/^\//, "");
+
+    if (!containerName) {
+      continue;
+    }
+
+    try {
+      const details =
+        await inspectDockerContainer(
+          containerName
+        );
+
+      const currentImage =
+        details.Config?.Image || null;
+
+      users.push({
+        username,
+        containerName,
+
+        currentImage,
+
+        targetImage:
+          USER_IMAGE,
+
+        upToDate:
+          currentImage ===
+          USER_IMAGE,
+
+        status:
+          details.State?.Status ||
+          "unknown",
+      });
+    } catch (error) {
+      users.push({
+        username,
+        containerName,
+
+        currentImage:
+          null,
+
+        targetImage:
+          USER_IMAGE,
+
+        upToDate:
+          false,
+
+        status:
+          "error",
+
+        error:
+          error.message,
+      });
+    }
+  }
+
+  return users.sort(
+    (first, second) =>
+      first.username.localeCompare(
+        second.username
+      )
+  );
+}
+
+app.post(
+  "/api/users/upgrade-selected",
+  validateProvisionerToken,
+  async (req, res) => {
+    try {
+      const users =
+        req.body?.users;
+
+      if (
+        !Array.isArray(users) ||
+        users.length === 0
+      ) {
+        return res.status(400).json({
+          message:
+            "At least one user must be selected.",
+        });
+      }
+
+      /*
+       * Prevent someone from sending an
+       * extremely large request.
+       */
+      if (users.length > 100) {
+        return res.status(400).json({
+          message:
+            "A maximum of 100 users can be upgraded at once.",
+        });
+      }
+
+      const uniqueUsers =
+        [
+          ...new Set(users),
+        ];
+
+      const results = [];
+
+      /*
+       * Upgrade sequentially.
+       *
+       * Do NOT Promise.all() all containers.
+       */
+      for (
+        const username of uniqueUsers
+      ) {
+        try {
+          validateUsername(
+            username
+          );
+
+          const result =
+            await upgradeUserContainer(
+              username
+            );
+
+          results.push({
+            success:
+              true,
+
+            ...result,
+          });
+        } catch (error) {
+          results.push({
+            username,
+
+            success:
+              false,
+
+            status:
+              "failed",
+
+            error:
+              error instanceof Error
+                ? error.message
+                : String(error),
+          });
+        }
+      }
+
+      const upgraded =
+        results.filter(
+          (result) =>
+            result.upgraded === true
+        ).length;
+
+      const failed =
+        results.filter(
+          (result) =>
+            result.success === false
+        ).length;
+
+      const alreadyCurrent =
+        results.filter(
+          (result) =>
+            result.status ===
+            "up-to-date"
+        ).length;
+
+      res.json({
+        message:
+          "Selected user upgrade completed.",
+
+        targetImage:
+          USER_IMAGE,
+
+        summary: {
+          requested:
+            uniqueUsers.length,
+
+          upgraded,
+
+          alreadyCurrent,
+
+          failed,
+        },
+
+        results,
+      });
+    } catch (error) {
+      console.error(
+        "Selected user upgrade failed:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to upgrade selected users.",
+
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/users/upgrade-all",
+  validateProvisionerToken,
+  async (req, res) => {
+    try {
+      const users =
+        await getManagedUsernames();
+
+      if (
+        users.length === 0
+      ) {
+        return res.json({
+          message:
+            "No managed users were found.",
+
+          targetImage:
+            USER_IMAGE,
+
+          summary: {
+            requested: 0,
+            upgraded: 0,
+            alreadyCurrent: 0,
+            failed: 0,
+          },
+
+          results: [],
+        });
+      }
+
+      const results = [];
+
+      for (
+        const username of users
+      ) {
+        try {
+          const result =
+            await upgradeUserContainer(
+              username
+            );
+
+          results.push({
+            success:
+              true,
+
+            ...result,
+          });
+        } catch (error) {
+          results.push({
+            username,
+
+            success:
+              false,
+
+            status:
+              "failed",
+
+            error:
+              error instanceof Error
+                ? error.message
+                : String(error),
+          });
+        }
+      }
+
+      const upgraded =
+        results.filter(
+          (result) =>
+            result.upgraded === true
+        ).length;
+
+      const alreadyCurrent =
+        results.filter(
+          (result) =>
+            result.status ===
+            "up-to-date"
+        ).length;
+
+      const failed =
+        results.filter(
+          (result) =>
+            result.success === false
+        ).length;
+
+      res.json({
+        message:
+          "All managed user upgrades completed.",
+
+        targetImage:
+          USER_IMAGE,
+
+        summary: {
+          requested:
+            users.length,
+
+          upgraded,
+
+          alreadyCurrent,
+
+          failed,
+        },
+
+        results,
+      });
+    } catch (error) {
+      console.error(
+        "Upgrade all users failed:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to upgrade users.",
+
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/users/:username/upgrade",
+  validateProvisionerToken,
+  async (req, res) => {
+    try {
+      const result =
+        await upgradeUserContainer(
+          req.params.username
+        );
+
+      res.json({
+        message:
+          result.upgraded
+            ? "User container upgraded successfully."
+            : "User container is already using the current image.",
+
+        user:
+          result,
+      });
+    } catch (error) {
+      console.error(
+        "User upgrade failed:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "User container upgrade failed.",
+
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
+      });
+    }
+  }
+);
+
+app.get(
+  "/api/users/upgrade-status",
+  validateProvisionerToken,
+  async (req, res) => {
+    try {
+      const users =
+        await getManagedUserStatus();
+
+      res.json({
+        targetImage:
+          USER_IMAGE,
+
+        users,
+      });
+    } catch (error) {
+      console.error(
+        "Unable to load upgrade status:",
+        error
+      );
+
+      res.status(500).json({
+        message:
+          "Unable to load upgrade status.",
+
+        error:
+          error instanceof Error
+            ? error.message
+            : String(error),
       });
     }
   }

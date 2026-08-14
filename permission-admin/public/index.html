@@ -101,6 +101,78 @@
       <div id="createdUserResult" class="user-result" hidden></div>
     </section>
 
+    <section class="upgrade-management">
+      <div class="upgrade-header">
+        <div>
+          <h2>Container Upgrades</h2>
+
+          <p class="upgrade-description">
+            Upgrade selected code-server users to the current platform image.
+            User workspaces and repositories are preserved.
+          </p>
+        </div>
+
+        <button
+          id="refreshUpgradeStatus"
+          type="button"
+          class="secondary-button"
+        >
+          Refresh
+        </button>
+      </div>
+
+      <div
+        id="upgradeTarget"
+        class="upgrade-target"
+      >
+        Loading current platform image...
+      </div>
+
+      <div class="upgrade-actions">
+        <label class="select-all-label">
+          <input
+            id="selectAllUpgradeUsers"
+            type="checkbox"
+          />
+          Select all outdated users
+        </label>
+
+        <div class="upgrade-button-group">
+          <button
+            id="upgradeSelectedButton"
+            type="button"
+            class="upgrade-button"
+            disabled
+          >
+            Upgrade Selected
+          </button>
+
+          <button
+            id="upgradeAllButton"
+            type="button"
+            class="upgrade-all-button"
+          >
+            Upgrade All Outdated
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="upgradeUserList"
+        class="upgrade-user-list"
+      >
+        <div class="loading-state">
+          Loading user versions...
+        </div>
+      </div>
+
+      <div
+        id="upgradeMessage"
+        role="status"
+        class="upgrade-message"
+      ></div>
+    </section>
+
     <div class="control-grid">
       <div class="control-group">
         <label for="repository">
